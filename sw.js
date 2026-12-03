@@ -1,7 +1,7 @@
 // Service worker: keeps the app working with no signal (e.g. on a sleepover shift).
-// Bump VERSION when any app file changes so phones pick up the new copy.
+// Bump VERSION when the list of files changes.
 
-const VERSION = 'carenotes-v0.3.0';
+const VERSION = 'carenotes-v0.3.1';
 const FILES = [
   './',
   './index.html',
@@ -32,13 +32,27 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// App files: cache first, then network. Other requests go straight to the network.
+// App files: network first, so a new version shows up on the next open.
+// With no signal (or a slow one, over 3 seconds) the saved copy is used instead.
+const TIMEOUT_MS = 3000;
+
+async function networkFirst(request) {
+  const cache = await caches.open(VERSION);
+  try {
+    const response = await Promise.race([
+      fetch(request, { cache: 'no-cache' }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), TIMEOUT_MS)),
+    ]);
+    if (response.ok) cache.put(request, response.clone());
+    return response;
+  } catch {
+    const hit = await cache.match(request, { ignoreSearch: true });
+    return hit ?? (request.mode === 'navigate' ? cache.match('./index.html') : Response.error());
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then(
-      (hit) => hit ?? fetch(event.request).catch(() => caches.match('./index.html')),
-    ),
-  );
+  event.respondWith(networkFirst(event.request));
 });
