@@ -213,3 +213,39 @@ video.cam{transform:scaleX(-1)}
 }
 .steps.teal span.on{background:var(--teal)}
 .weeknav{display:flex;align-items:center;gap:8px}.weeknav b{flex:1;text-align:center}
+
+/* ---------- polish: soft depth, pressed states, calmer surfaces ---------- */
+:root{--shadow:0 1px 2px rgb(16 40 36/.05),0 6px 18px -10px rgb(16 60 54/.28);--shadow-lg:0 2px 4px rgb(16 40 36/.06),0 14px 30px -14px rgb(16 60 54/.35)}
+body{background:linear-gradient(160deg,var(--tealsoft),var(--bg) 70%)}
+.card,.row,.tile,.note,.medrow{box-shadow:var(--shadow);border-color:color-mix(in srgb,var(--line) 70%,transparent)}
+.row,.tile,.note,.chip,.btn,.dy,.tabs button,.ck2,.ib{transition:transform .12s ease,box-shadow .12s ease,background-color .15s ease,border-color .15s ease}
+.row:active,.tile:active,.note:active,.btn:active:not(:disabled),.chip:active,.dy:active:not(:disabled){transform:scale(.97)}
+button.row:hover,.note:hover{border-color:var(--teal)}
+.btn:not(.alt){box-shadow:0 6px 16px -8px color-mix(in srgb,var(--teal) 70%,transparent)}
+.btn.red:not(.alt){box-shadow:0 6px 16px -8px color-mix(in srgb,var(--coral) 70%,transparent)}
+.btn:disabled{box-shadow:none}
+.hd{background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px)}
+.hd h2{letter-spacing:-.01em}
+.tile svg{width:38px;height:38px;padding:8px;border-radius:12px;background:var(--tealsoft);box-sizing:border-box}
+.tile.sz svg{background:var(--coralsoft)}
+.tile small{font-variant-numeric:tabular-nums}
+.chip[aria-pressed=true]{box-shadow:0 4px 12px -6px color-mix(in srgb,var(--teal) 80%,transparent)}
+.chips.red .chip[aria-pressed=true]{box-shadow:0 4px 12px -6px color-mix(in srgb,var(--coral) 80%,transparent)}
+.info{background:linear-gradient(135deg,var(--tealsoft),color-mix(in srgb,var(--tealsoft) 55%,var(--card)))}
+.sec h3{letter-spacing:-.01em}
+.tabs{background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.tabs button svg{padding:3px 14px;width:52px;height:30px;border-radius:99px;box-sizing:border-box;transition:background-color .15s ease}
+.tabs button[aria-current=page] svg{background:var(--tealsoft)}
+.av{background:linear-gradient(135deg,var(--sun),var(--tealsoft));color:var(--ink)}
+.timer{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--coral) 25%,transparent)}
+.toast{border-radius:16px;box-shadow:var(--shadow-lg)}
+.drawer{border-radius:0 20px 20px 0}
+/* welcome screen */
+.welcome{background:radial-gradient(120% 60% at 50% 0%,var(--tealsoft),transparent 70%)}
+.welcome .mark{width:84px;height:84px;border-radius:24px;font-size:36px;background:linear-gradient(145deg,color-mix(in srgb,var(--teal) 80%,#fff),var(--teal));box-shadow:var(--shadow-lg)}
+.welcome h1{font-size:34px;letter-spacing:-.02em}
+.welcome .feats{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:4px 0 6px}
+.welcome .feats span{font-size:13px;font-weight:700;color:var(--teal);background:var(--card);border:1px solid var(--line);border-radius:99px;padding:4px 12px;box-shadow:var(--shadow)}
+@media (max-width:430px){.tile svg{width:34px;height:34px;padding:7px}.tabs button svg{width:46px;height:28px;padding:3px 12px}}
+@media (prefers-reduced-motion:reduce){.row,.tile,.note,.chip,.btn,.dy,.tabs button,.ck2,.ib{transition:none}.row:active,.tile:active,.note:active,.btn:active,.chip:active,.dy:active{transform:none}}
+.row i{line-height:1.35}.row{align-items:center}

@@ -431,7 +431,7 @@ function szScreen(){const c=CC(),z=st.sz;st.cf=[];let top;
 /* ---------- render ---------- */
 let tick=null;
 function render(){
- if(!st.role){app.innerHTML=`<div class="welcome"><div class="mark">C</div><h1>CareNotes</h1><p class="mute" style="margin:0">by CCDAS</p><p>Who are you today?</p>
+ if(!st.role){app.innerHTML=`<div class="welcome"><div class="mark">C</div><h1>CareNotes</h1><p class="mute" style="margin:0">by CCDAS</p><div class="feats"><span>Quick logs</span><span>Seizure timer</span><span>Voice reports</span><span>Family updates</span></div><p>Who are you today?</p>
  <button class="btn" data-role-pick="carer">${ic('users')} I'm a carer (${esc(D.me.name)})</button><button class="btn alt" data-role-pick="family">${ic('heart')} I'm family (Anita)</button>
  <p class="small mute">Sample people and notes are made up. Switch any time at the top.</p></div>`;persist();return}
  const [k,arg]=cur().split(':');const s=S[k](arg);const isTab=st.stack.length===1;
