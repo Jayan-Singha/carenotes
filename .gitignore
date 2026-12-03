@@ -1,0 +1,10 @@
+node_modules/
+.DS_Store
+*.log
+.env*
+# Never commit real recordings or notes
+*.wav
+*.mp4
+*.webm
+*.mov
+exports/
