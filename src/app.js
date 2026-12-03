@@ -226,14 +226,14 @@ function noteText(n){return[`CareNotes shift note: ${C(n.client).name}`,`${n.dat
  ...CHECKLIST.map(i=>`${i.label}: ${answerText(n.checklist?.[i.key])||'not answered'}`),'','English note:',n.englishNote||'',
  ...(n.originalText?['',`Original (${n.language}):`,n.originalText]:[]),...(n.unclear?['',`Unclear: ${n.unclear}`]:[]),'',`Read back and confirmed: ${n.confirmed?'yes':'no'}`,`Files: ${n.audioFile}, ${n.videoFile}`].join('\n')}
 function download(blob,name){const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(blob),download:name});document.body.append(a);a.click();a.remove()}
-async function hydrate(){for(const el of app.querySelectorAll('[data-media]')){const n=D.notes.find(x=>x.id===el.dataset.media);if(!n?.media)continue;
+async function hydrate(){for(const el of app.querySelectorAll('[data-media]')){const n=D.reports.find(x=>x.id===el.dataset.media)||D.notes.find(x=>x.id===el.dataset.media);if(!n?.media)continue;
  let m;try{m=await db.getNote(n.id)}catch{}const box=el.querySelector('.mbox');if(!box)continue;
  if(!m){box.innerHTML='<p class="meta">Recordings are on the phone that made this note.</p>';continue}
  box.innerHTML=`${m.audioBlob?`<audio controls src="${url(m.audioBlob)}"></audio>`:''}${m.videoBlob?`<video class="clip" controls playsinline src="${url(m.videoBlob)}"></video>`:''}
  <div class="dl">${m.audioBlob?`<button class="btn alt sm" data-act="dlwav" data-id="${esc(n.id)}">${ic('down')} WAV</button>`:''}${m.videoBlob?`<button class="btn alt sm" data-act="dlvid" data-id="${esc(n.id)}">${ic('down')} Video</button>`:''}<button class="btn alt sm" data-act="dltxt" data-id="${esc(n.id)}">${ic('down')} Text</button></div>`}}
 function printHtml(html,title){const p=document.getElementById('print-area');p.innerHTML=html;const old=document.title;document.title=title;window.print();document.title=old}
 /* ---------- navigation ---------- */
-const TABS={carer:[['c-today','Today','cal'],['c-log','Week','list'],['c-plan','Care plan','book'],['c-incidents','Incidents','alert']],
+const TABS={carer:[['c-today','Today','cal'],['c-log','Week','list'],['c-report','Report','mic'],['c-plan','Care plan','book'],['c-incidents','Incidents','alert']],
  family:[['f-updates','Updates','msg'],['f-plan','Care plan','book'],['f-progress','Progress','chart'],['me','Me','user']]};
 const cur=()=>st.stack[st.stack.length-1];
 function go(s){stopMedia();st.resetArm=false;st.stack.push(s);render();app.querySelector('.body')?.scrollTo(0,0)}
@@ -243,7 +243,7 @@ function setRole(r){st.role=r;st.menu=false;if(r==='family')st.client='sam';docu
  if(r==='family'&&D.familyUnseen)push('New update for Sam');if(r==='carer'&&D.carerAlerts.some(a=>!a.seen))push('Care plan changed');}
 function toast(t){const e=app.querySelector('.toast');if(!e)return;e.textContent=t;e.classList.add('show');clearTimeout(st.toastT);st.toastT=setTimeout(()=>e.classList.remove('show'),2600)}
 function push(t){setTimeout(()=>{const e=app.querySelector('.push');if(!e)return;e.querySelector('b').textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),3200)},350)}
-function openForm(type){st.draft={t:nowHM()};if(type==='water')st.draft.drink='Water';if(type==='seizure')st.sz=null;if(type==='end'){A.endstart();return}go('form:'+type)}
+function openForm(type){st.draft={t:nowHM()};if(type==='water')st.draft.drink='Water';if(type==='seizure')st.sz=null;if(type==='end'){go('endnote');return}go('form:'+type)}
 
 /* ---------- screens ---------- */
 const S={
@@ -261,7 +261,7 @@ const S={
  <div class="sec"><h3>Schedule</h3><span class="meta">${dn.length} of ${sch.length} done</span></div>
  <div class="card tline">${sch.map((s,k)=>`<div class="ti${dn.includes(k)?' done':''}${k===nx?' nextup':''}"><time>${fmt(s[0])}</time><button class="ck" role="checkbox" aria-checked="${dn.includes(k)}" aria-label="Done: ${esc(s[1])}" data-act="tick" data-id="${k}"><span>${dn.includes(k)?ic('check'):''}</span></button><button class="tx" data-act="sched" data-id="${k}">${esc(s[1])}</button></div>`).join('')}</div>
  <button class="btn alt red" data-act="incstart">${ic('alert')} Report incident</button>`,
- foot:on?`<button class="btn" data-act="endstart">End shift and hand over</button>`:`<button class="btn" data-go="checkin">Start shift with ${esc(c.first)}</button>`}},
+ foot:on?`<button class="btn" data-go="endnote">End shift and hand over</button>`:`<button class="btn" data-go="checkin">Start shift with ${esc(c.first)}</button>`}},
 form:type=>{const x=F[type];if(type==='meds')return medsScreen();if(type==='seizure')return szScreen();const fs=x.f;st.cf=fs;
  const extra=type==='water'?`<p class="hint">${(summary(st.client).w/1000).toFixed(2)} of ${CC().water/1000} L so far today.</p>`:'';
  return{t:x.l,sub:CC().name,body:extra+fields(fs),foot:`<button class="btn" data-act="save" data-id="${type}" ${ok(fs)?'':'disabled'}>${ic('check')} Save</button>`}},
@@ -270,6 +270,13 @@ checkin:()=>{const c=CC();st.draft.arrive??='Okay';st.draft.stype??=guessShift()
  <div class="lbl">Which shift?</div>${chips('stype',SHIFTS)}
  <div class="lbl">How is ${esc(c.first)} on arrival?</div>${chips('arrive',['Upset','Low','Okay','Good','Great'])}
  <div class="lbl">Anything to flag?</div>${chips('flag',['Tired','Unwell','Hungry','In pain','Nothing'],true)}`,foot:`<button class="btn" data-act="startshift">${ic('check')} Start shift</button>`}},
+endnote:()=>{const c=CC(),d=st.draft;const L=todayLogs(c.id).filter(l=>l.by===D.me.name);st.cf=[{k:'mood',req:1}];
+ return{t:`${c.first} · handover`,right:`<span class="saved">${d.text||d.mood?'Saved':'Draft'}</span>`,body:`
+ <div class="card"><h3>Your shift, filled in for you</h3>${L.length?L.map(l=>`<div class="meta">${fmt(l.t)} · ${esc(F[l.type].l)}: ${esc(F[l.type].sum(l.d))}</div>`).join(''):'<p class="meta" style="margin:0">Nothing logged yet. Use the quick log tiles.</p>'}</div>
+ <div class="lbl">Overall mood</div>${chips('mood',['Low','Okay','Good','Great'])}
+ <div class="lbl">How was the shift?</div><textarea data-f="text" placeholder="Tap the mic to speak, or type…">${esc(d.text||'')}</textarea>
+ <div class="two"><button class="btn alt" data-act="mic">${ic('mic')} Speak</button><button class="btn alt" data-act="photo">${ic('cam')} Photo${d.photos?` (${d.photos})`:''}</button></div>`,
+ foot:`<button class="btn" data-act="sendnote" ${d.mood?'':'disabled'}>Send to family and next carer</button>`}},
 handover:()=>{const c=CC(),d=st.draft,s=st.ho.step,base=baseName();st.cf=null;let body='';
  if(s===0){const L=todayLogs(c.id).filter(l=>l.by===D.me.name);
   body=`<div class="card"><h3>Your shift, filled in for you</h3>${L.length?L.map(l=>`<div class="meta">${fmt(l.t)} · ${esc(F[l.type].l)}: ${esc(F[l.type].sum(l.d))}</div>`).join(''):'<p class="meta" style="margin:0">Nothing logged yet. The quick log tiles fill this in.</p>'}</div>
@@ -298,18 +305,27 @@ handover:()=>{const c=CC(),d=st.draft,s=st.ho.step,base=baseName();st.cf=null;le
   <div class="card"><h3>Checklist</h3>${CHECKLIST.map(i=>`<div class="meta"><b>${esc(i.label)}:</b> ${esc(answerText(a[i.key]))}</div>`).join('')}</div>
   <div class="card"><h3>English note</h3><p style="margin:0">${esc(d.text)}</p>${d.unclear?`<p class="meta" style="margin:6px 0 0"><b>Unclear:</b> ${esc(d.unclear)}</p>`:''}</div>
   <div class="card"><h3>Files</h3><p class="fname">${esc(base)}.wav<br>${esc(base)}.${extensionFor(st.ho.video?.type)}</p></div>`}
- return{t:`${c.first} · handover`,sub:`Step ${s+1} of 5 · ${HO[s]}`,body:`<div class="steps teal">${HO.map((_,k)=>`<span class="${k<=s?'on':''}"></span>`).join('')}</div>${body}`,
-  foot:s<4?`<div class="two">${s?'<button class="btn alt" data-act="hoprev">Back</button>':''}<button class="btn" data-act="honext" ${hoOk(s)?'':'disabled'}>Next</button></div>`:`<button class="btn" data-act="hosend">${ic('check')} Send to family and next carer</button>`}},
-wcheck:()=>{const c=CC();const r=weeklyCheck(D.notes.filter(n=>n.client===c.id&&n.date),st.day,{expected:c.expect||{},minWords:20,client:c.first});st.wc=r;
+ return{t:'Shift report',sub:`Step ${s+1} of 5 · ${HO[s]}`,body:`<div class="steps teal">${HO.map((_,k)=>`<span class="${k<=s?'on':''}"></span>`).join('')}</div>${body}`,
+  foot:s<4?`<div class="two">${s?'<button class="btn alt" data-act="hoprev">Back</button>':''}<button class="btn" data-act="honext" ${hoOk(s)?'':'disabled'}>Next</button></div>`:`<button class="btn" data-act="hosend">${ic('check')} Send report</button>`}},
+'c-report':()=>{const c=CC(),fam=st.role==='family';const wk=weekOf(TODAY);const R=D.reports.filter(r=>r.client===c.id).sort((a,b)=>(b.date+b.end).localeCompare(a.date+a.end));
+ const mine=R.filter(r=>r.date===TODAY&&r.worker===D.me.name).length;
+ return{t:'Shift report',sub:`${c.name} · voice, video and English note`,menu:!fam,body:`
+ <div class="info">${ic('mic')}<span><b>Report your shift in your own language</b><br>Answer the checklist, record a 30 second voice note, check the English note, then a short selfie video.</span></div>
+ ${fam?'':`<button class="btn" data-act="endstart">${ic('mic')} ${mine?'Record another report':'Record shift report'}</button>`}
+ <button class="row" data-go="wcheck">${ic('check')}<span class="grow"><b>Weekly check and PDF</b><i>Missing, short or overlapping reports</i></span>${ic('next')}</button>
+ <div class="sec"><h3>Reports</h3><span class="meta">${R.length}</span></div>
+ ${R.map(r=>`<button class="note${r.checklist&&CHECKLIST.some(i=>isAlert(i.key,r.checklist[i.key]))?' inc':''}" data-go="note:${r.id}"><b>${esc(dayName(r.date).slice(0,3))} ${shortDay(r.date)} · ${esc(r.shift)} · ${esc(r.worker)}</b><p>${esc(String(r.englishNote).slice(0,110))}${String(r.englishNote).length>110?'…':''}</p><span class="meta">Spoke ${esc(r.language)}${r.confirmed?' · confirmed':' · not confirmed'}${r.unclear?' · unclear parts':''}</span></button>`).join('')||'<p class="empty">No reports yet.</p>'}`}},
+wcheck:()=>{const c=CC();const r=weeklyCheck(D.reports.filter(n=>n.client===c.id),st.day,{expected:c.expect||{},minWords:20,client:c.first});st.wc=r;
  const fix=r.issues.filter(i=>i.level==='fix'),chk=r.issues.filter(i=>i.level==='check');const byW=new Map();
  r.issues.filter(i=>i.worker).forEach(i=>{if(!byW.has(i.worker))byW.set(i.worker,new Set());byW.get(i.worker).add(i.feedback)});
- return{t:'Weekly check',sub:`${c.first} · ${shortDay(r.monday)} to ${shortDay(r.sunday)}`,body:`
+ return{t:'Weekly check',sub:`${c.first} · shift reports`,body:`
+ <div class="weeknav"><button class="ib" data-act="wk" data-id="-7" aria-label="Last week">${ic('back')}</button><b>${shortDay(r.monday)} to ${shortDay(r.sunday)}</b><button class="ib" data-act="wk" data-id="7" aria-label="Next week" ${weekOf(st.day)[0]===weekOf(TODAY)[0]?'disabled':''}>${ic('next')}</button></div>
  <div class="stats"><div><b>${r.summary.notes}</b><span>notes</span></div><div class="${r.summary.fix?'bad':''}"><b>${r.summary.fix}</b><span>to fix</span></div><div class="${r.summary.check?'meh':''}"><b>${r.summary.check}</b><span>to check</span></div></div>
  ${!r.issues.length?`<p class="info">${r.notes.length?'All notes look complete this week.':'No shift notes this week yet.'}</p>`:''}
  ${fix.length?`<div class="card"><h3>Must fix</h3><ul class="issues">${fix.map(i=>`<li>${esc(niceDates(i.message))}</li>`).join('')}</ul></div>`:''}
  ${chk.length?`<div class="card"><h3>Please check</h3><ul class="issues">${chk.map(i=>`<li>${esc(niceDates(i.message))}</li>`).join('')}</ul></div>`:''}
  ${byW.size?`<div class="card"><h3>Feedback for workers</h3>${[...byW].map(([w,fb])=>`<div class="fb"><b>${esc(w)}</b><ul>${[...fb].map(f=>`<li>${esc(f)}</li>`).join('')}</ul><button class="btn alt sm" data-act="copy" data-id="${esc(`Hi ${w}, thanks for your notes this week. ${[...fb].join(' ')}`)}">Copy message</button></div>`).join('')}</div>`:''}
- <p class="hint">Change the week on the Week tab. The PDF opens your phone's print screen: choose Save as PDF.</p>`,
+ <p class="hint">Change the week with the arrows above. The PDF opens your phone's print screen: choose Save as PDF.</p>`,
  foot:`<div class="two"><button class="btn" data-act="wpdf">${ic('file')} Weekly PDF</button><button class="btn alt" data-act="wcsv">${ic('down')} Sheet</button></div>`}},
 'c-log':()=>{const c=CC(),day=st.day;const types=['All',...TILES.filter(k=>k!=='note').map(k=>F[k].l)];
  const L=D.logs.filter(l=>l.c===c.id&&l.day===day&&(st.filter==='All'||F[l.type].l===st.filter)).sort((a,b)=>b.t.localeCompare(a.t));
@@ -318,7 +334,6 @@ wcheck:()=>{const c=CC();const r=weeklyCheck(D.notes.filter(n=>n.client===c.id&&
  return{t:`${c.first}'s week`,sub:'Every carer, every shift',menu:st.role==='carer',body:`
  <div class="wk"><button class="ib" data-act="wk" data-id="-7" aria-label="Last week">${ic('back')}</button>${wk.map(d=>{const has=D.logs.some(l=>l.c===c.id&&l.day===d)||D.notes.some(n=>n.client===c.id&&n.day===d);const inc=D.incidents.some(x=>x.client===c.id&&x.day===d);
   return`<button class="dy${d===TODAY?' today':''}" data-act="day" data-id="${d}" aria-pressed="${d===day}" ${d>TODAY?'disabled':''} aria-label="${dayName(d,1)}">${dayName(d).slice(0,3)}<b>${+d.slice(8)}</b><i class="${inc?'red':has?'':'no'}"></i></button>`}).join('')}<button class="ib" data-act="wk" data-id="7" aria-label="Next week" ${wk[6]>=TODAY?'disabled':''}>${ic('next')}</button></div>
- <button class="row" data-go="wcheck">${ic('check')}<span class="grow"><b>Weekly check and PDF</b><i>Missing, short or overlapping notes</i></span>${ic('next')}</button>
  <div class="sec"><h3>${day===TODAY?'Today, ':''}${dayName(day,1)}</h3>${day!==TODAY?`<button class="tl" data-act="day" data-id="${TODAY}">Back to today</button>`:''}</div>
  ${ns.length||is.length?'':`<p class="hint">No handover notes this day yet.</p>`}
  ${ns.map(noteCard).join('')}${is.map(incCard).join('')}
@@ -345,7 +360,7 @@ incform:()=>{const s=st.inc.step,stp=INC[s];st.cf=stp.f;const d=st.draft;
 'f-updates':()=>{const items=[...D.notes.filter(n=>n.client==='sam').map(n=>({d:n.day,o:n.ord||0,h:noteCard(n)})),...D.incidents.filter(i=>i.client==='sam').map(i=>({d:i.day,o:i.ord||0,h:incCard(i)}))].sort((a,b)=>b.d.localeCompare(a.d)||b.o-a.o);
  const open=D.incidents.filter(i=>i.client==='sam'&&i.status==='Open').length;
  return{t:'Updates for Sam',sub:open?`${open} open incident${open>1?'s':''}`:'Newest first',body:`<div class="sec"><h3>Sam's day so far</h3><button class="tl" data-go="c-log">Full log</button></div>${sumCard('sam')}<div class="sec"><h3>Notes and incidents</h3></div>`+items.map(x=>x.h).join(''),foot:`<button class="btn alt" data-go="export">${ic('file')} Export PDF</button>`}},
-note:id=>{const n=D.notes.find(x=>x.id===id),fam=st.role==='family';return{t:n.kind,sub:n.when+' · '+C(n.client).name,body:`<div class="card"><p style="margin:0 0 8px">${esc(n.text)}</p><p class="meta" style="margin:0">Mood: <b>${esc(n.mood)}</b>${n.language?` · spoke ${esc(n.language)}`:''}${n.confirmed?' · read back and confirmed':''}</p>${n.sum&&n.sum.length?`<hr style="border:0;border-top:1px solid var(--line)">${n.sum.map(x=>`<div class="meta">${esc(x)}</div>`).join('')}`:''}</div>
+note:id=>{const n=(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)),fam=st.role==='family';return{t:n.kind,sub:n.when+' · '+C(n.client).name,body:`<div class="card"><p style="margin:0 0 8px">${esc(n.text)}</p><p class="meta" style="margin:0">Mood: <b>${esc(n.mood)}</b>${n.language?` · spoke ${esc(n.language)}`:''}${n.confirmed?' · read back and confirmed':''}</p>${n.sum&&n.sum.length?`<hr style="border:0;border-top:1px solid var(--line)">${n.sum.map(x=>`<div class="meta">${esc(x)}</div>`).join('')}`:''}</div>
  ${n.checklist?`<div class="card"><h3>Checklist</h3>${CHECKLIST.map(i=>`<div class="meta"><b>${esc(i.label)}:</b> ${esc(answerText(n.checklist[i.key])||'not answered')}</div>`).join('')}</div>`:''}
  ${n.unclear?`<div class="warn">${ic('alert')}<span>Unclear: ${esc(n.unclear)}</span></div>`:''}
  ${n.originalText?`<div class="card"><h3>Original words (${esc(n.language)})</h3><p style="margin:0">${esc(n.originalText)}</p></div>`:''}
@@ -382,12 +397,13 @@ me:()=>{const fam=st.role==='family';st.draft.melang??=D.me.lang;return{t:'Me',s
  <div class="switch"><span>Larger text</span><button class="tg" role="switch" aria-checked="${st.fs>17}" data-act="fs" aria-label="Larger text"></button></div>
  <div class="switch"><span>Dark mode</span><button class="tg" role="switch" aria-checked="${st.dark}" data-act="dark" aria-label="Dark mode"></button></div></div>
  ${fam?`<button class="row" data-go="export">${ic('file')}<span class="grow"><b>Export PDF</b><i>For NDIS reviews</i></span>${ic('next')}</button>
+ <button class="row" data-go="c-report">${ic('mic')}<span class="grow"><b>Shift reports</b><i>Voice notes, videos and weekly check</i></span>${ic('next')}</button>
  <button class="row" data-go="f-incidents">${ic('alert')}<span class="grow"><b>All incidents</b><i>Open and closed</i></span>${ic('next')}</button>
  <button class="row" data-go="provider">${ic('users')}<span class="grow"><b>Team and settings</b><i>Manager rights</i></span>${ic('next')}</button>`:''}
  <div class="card"><h3>Install on your phone</h3><p class="meta" style="margin:0">iPhone: Safari, Share, Add to Home Screen.<br>Android: Chrome, menu, Install app.</p></div>
  <p class="small mute">Everything is saved on this phone only for now. People and notes in the sample are made up.</p>
  <button class="btn alt red" data-act="reset">${st.resetArm?'Tap again to delete everything':'Delete all data on this phone'}</button>
- <p class="small mute" style="text-align:center">CareNotes by CCDAS · version 0.2.0</p>`}},
+ <p class="small mute" style="text-align:center">CareNotes by CCDAS · version 0.3.0</p>`}},
 'f-incidents':()=>({t:'All incidents',sub:'Sam',body:D.incidents.filter(i=>i.client==='sam').map(incCard).join('')}),
 provider:()=>({t:'Team and settings',sub:'Manager rights',body:`<div class="lbl">Sam's team</div>${D.team.map(m=>`<div class="row"><span class="av">${m.n.slice(0,2).toUpperCase()}</span><span class="grow"><b>${m.n}</b><i>${m.r}</i></span></div>`).join('')}
  <div class="card"><div class="switch"><span>Incident reminders<br><span class="small mute">24 hour and 5 day, for registered providers</span></span><button class="tg" role="switch" aria-checked="${D.remind}" data-act="remind" aria-label="Incident reminders"></button></div></div>
@@ -464,6 +480,10 @@ mic:()=>{const t=app.querySelector('[data-f=text],[data-f=what]');const R=window
  if(!R){toast("Tap the mic on your phone's keyboard to speak");t?.focus();return}if(dict){dict.stop();return}
  dict=new R();dict.lang='en-AU';dict.interimResults=false;dict.onresult=e=>{const s=[...e.results].map(r=>r[0].transcript).join(' ');if(!t)return;t.value=(t.value?t.value+' ':'')+s;t.dispatchEvent(new Event('input',{bubbles:true}))};
  dict.onend=()=>{dict=null};try{dict.start();toast('Listening… tap Speak again to stop')}catch{dict=null}},
+photo:()=>{saveFields();st.draft.photos=(st.draft.photos||0)+1;render();toast('Photo added (sample)')},
+sendnote:()=>{saveFields();const d=st.draft,c=st.client;const sum=todayLogs(c).filter(l=>l.by===D.me.name).map(l=>`${fmt(l.t)} · ${F[l.type].l}: ${F[l.type].sum(l.d)}`);
+ D.notes.unshift({id:'n'+Date.now(),client:c,by:D.me.name,when:nowStr(),day:TODAY,ord:ord++,kind:'Afternoon shift',mood:d.mood,text:(d.text||'').trim()||`${C(c).first} had a ${d.mood.toLowerCase()} shift.`,sum,photos:d.photos||0,replies:[],thanks:false});
+ D.shift[c]='done';const dn=D.done[c]||(D.done[c]=[]);const e=D.sched[c].findIndex(s=>s[2]==='end');if(e>=0&&!dn.includes(e))dn.push(e);if(c==='sam')D.familyUnseen++;st.draft={};st.stack=[st.tab];render();toast('Sent. Family and next carer can read it.')},
 endstart:()=>{stopMedia();st.draft={lang:D.me.lang,...prefill(st.client)};st.ho={step:0,audio:null,video:null};go('handover')},
 hoprev:()=>{saveFields();stopMedia();st.ho.step--;render();app.querySelector('.body').scrollTo(0,0)},
 honext:()=>{saveFields();if(!hoOk())return;stopMedia();st.ho.step++;render();app.querySelector('.body').scrollTo(0,0)},
@@ -480,14 +500,13 @@ confirm:()=>{saveFields();st.draft.confirmed=!st.draft.confirmed;const y=app.que
 hosend:async()=>{const d=st.draft,c=st.client,type=D.shiftType[c]||guessShift(),base=baseName(),id='n'+Date.now();
  try{await db.putNote({id,audioBlob:st.ho.audio,videoBlob:st.ho.video})}catch{toast('Could not save the recordings on this phone');return}
  const sum=todayLogs(c).filter(l=>l.by===D.me.name).map(l=>`${fmt(l.t)} · ${F[l.type].l}: ${F[l.type].sum(l.d)}`);const text=String(d.text).trim();
- D.notes.unshift({id,client:c,by:D.me.name,when:nowStr(),day:TODAY,ord:ord++,kind:KIND[type],mood:d.mood,text,sum,photos:0,replies:[],thanks:false,media:true,
+ D.reports.unshift({id,client:c,by:D.me.name,when:nowStr(),day:TODAY,kind:KIND[type]+' report',mood:d.mood,text,sum,photos:0,replies:[],thanks:false,media:true,
   date:TODAY,shift:type,start:D.shiftStart[c]||'',end:nowHM(),worker:D.me.name,language:d.lang||D.me.lang,checklist:answers(),englishNote:text,originalText:String(d.orig||'').trim(),unclear:String(d.unclear||'').trim(),confirmed:true,
   audioFile:`${base}.wav`,videoFile:`${base}.${extensionFor(st.ho.video.type)}`});
- D.shift[c]='done';const dn=D.done[c]||(D.done[c]=[]);const e=D.sched[c].findIndex(s=>s[2]==='end');if(e>=0&&!dn.includes(e))dn.push(e);if(c==='sam')D.familyUnseen++;
- st.draft={};st.ho=null;st.stack=[st.tab];render();toast('Sent. Family and next carer can read it.')},
-dlwav:async id=>{const n=D.notes.find(x=>x.id===id),m=await db.getNote(id);if(m?.audioBlob)download(m.audioBlob,n.audioFile)},
-dlvid:async id=>{const n=D.notes.find(x=>x.id===id),m=await db.getNote(id);if(m?.videoBlob)download(m.videoBlob,n.videoFile)},
-dltxt:id=>{const n=D.notes.find(x=>x.id===id);download(new Blob([noteText(n)],{type:'text/plain'}),(n.audioFile||'note.wav').replace(/\.wav$/,'.txt'))},
+ st.draft={};st.ho=null;st.stack=[st.tab];render();toast('Report sent')},
+dlwav:async id=>{const n=(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)),m=await db.getNote(id);if(m?.audioBlob)download(m.audioBlob,n.audioFile)},
+dlvid:async id=>{const n=(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)),m=await db.getNote(id);if(m?.videoBlob)download(m.videoBlob,n.videoFile)},
+dltxt:id=>{const n=(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id));download(new Blob([noteText(n)],{type:'text/plain'}),(n.audioFile||'note.wav').replace(/\.wav$/,'.txt'))},
 copy:async t=>{try{await navigator.clipboard.writeText(t);toast('Message copied')}catch{toast('Could not copy on this phone')}},
 wcsv:()=>{const r=st.wc;const rows=r.notes.map(n=>({...n,...Object.fromEntries(CHECKLIST.map(i=>[i.key,answerText(n.checklist?.[i.key])])),savedAt:n.when}));download(new Blob([toCsv(rows)],{type:'text/csv'}),`${CC().first}_week_${r.monday}.csv`)},
 wpdf:()=>{const r=st.wc,c=CC();const made=new Date().toLocaleString('en-AU',{timeZone:'Australia/Sydney',dateStyle:'medium',timeStyle:'short'});
@@ -504,8 +523,8 @@ incprev:()=>{saveFields();st.inc.step--;render()},
 incsend:()=>{const d=st.draft;D.incidents.unshift({id:'i'+Date.now(),client:st.client,kind:d.kind,when:'Today, '+fmt(d.t),day:TODAY,ord:ord++,where:d.where,wit:d.wit,what:d.what.trim(),action:arr(d.act).join(', ')+(d.more?'. '+d.more:''),hurt:d.hurt,body:d.hurt==='No'?[]:arr(d.body),by:'Priya',status:'Open'});
  if(st.client==='sam')D.familyUnseen++;st.draft={};st.stack.pop();render();toast('Sent. Family and managers alerted.')},
 closeinc:id=>{const i=D.incidents.find(x=>x.id===id);i.status='Closed';i.closedBy='Anita';render();toast('Marked as handled')},
-thanks:id=>{D.notes.find(x=>x.id===id).thanks=true;render();toast('Thanks sent to the carer')},
-reply:id=>{saveFields();const t=(st.draft.reply||'').trim();if(!t){toast('Write a reply first');return}D.notes.find(x=>x.id===id).replies.push({by:'Anita',text:t});st.draft.reply='';render();toast('Reply sent')},
+thanks:id=>{(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)).thanks=true;render();toast('Thanks sent to the carer')},
+reply:id=>{saveFields();const t=(st.draft.reply||'').trim();if(!t){toast('Write a reply first');return}(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)).replies.push({by:'Anita',text:t});st.draft.reply='';render();toast('Reply sent')},
 psave:id=>{saveFields();const ti=(st.draft.ptitle||'').trim(),b=(st.draft.pbody||'').trim(),cat=st.draft.cat||'Routines';if(!ti||!b){toast('Add a title and instruction');return}
  let p=D.plan.find(x=>x.id===id);if(p){if(p.body!==b)p.old.push({body:p.body,by:p.by,date:p.date});Object.assign(p,{title:ti,body:b,cat,by:'Anita',date:shortDay(TODAY),fresh:true})}else D.plan.push({id:'p'+Date.now(),client:'sam',cat,title:ti,body:b,by:'Anita',date:shortDay(TODAY),old:[],fresh:true});
  D.carerAlerts.push({client:'sam',text:`Anita changed "${ti}"`,seen:false,read:false});st.draft={};back();toast('Saved. Sam’s carers alerted.')},
@@ -519,14 +538,16 @@ del:()=>A.reset()
 /* ---------- sample notes get the brief's fields; dates follow today ---------- */
 const SH={'Morning shift':['AM','07:00','11:00'],'Afternoon shift':['PM','14:00','18:00']};
 const OKC={meals:{value:'Eaten'},meds:{value:'Given as charted'},activities:{value:'Done'},seizures:{value:'None'},incidents:{value:'None'}};
+D.reports=[];
 D.notes.forEach(n=>{const s=SH[n.kind]||SH['Afternoon shift'];const tm=n.when.replace(/^\S+\s/,'');n.when=(n.day===TODAY?'Today':dayName(n.day).slice(0,3))+' '+tm;
  const base=shiftBaseName({client:C(n.client).first,date:n.day,shift:s[0],worker:n.by});
- Object.assign(n,{date:n.day,shift:s[0],start:s[1],end:s[2],worker:n.by,language:n.by==='Priya'?'Telugu':'English',checklist:{...OKC},englishNote:n.text,originalText:'',unclear:'',confirmed:true,audioFile:base+'.wav',videoFile:base+'.mp4'})});
-{const n2=D.notes.find(n=>n.id==='n2');if(n2)n2.checklist.seizures={value:'Yes',details:'4:10 pm, 1 min 40, slept after'};
- const n5=D.notes.find(n=>n.id==='n5');if(n5){n5.checklist.meds={value:'Missed or refused',details:'Movicol refused at 3 pm'};n5.unclear='name of the back cream'}}
+ D.reports.push({id:'r'+n.id.slice(1),client:n.client,by:n.by,when:n.when,day:n.day,kind:n.kind+' report',mood:n.mood,text:n.text,sum:[],photos:0,replies:[],thanks:false,date:n.day,shift:s[0],start:s[1],end:s[2],worker:n.by,language:n.by==='Priya'?'Telugu':'English',checklist:{...OKC},englishNote:n.text,originalText:'',unclear:'',confirmed:true,audioFile:base+'.wav',videoFile:base+'.mp4'})});
+{const n2=D.reports.find(n=>n.id==='r2');if(n2)n2.checklist.seizures={value:'Yes',details:'4:10 pm, 1 min 40, slept after'};
+ const n5=D.reports.find(n=>n.id==='r5');if(n5){n5.checklist.meds={value:'Missed or refused',details:'Movicol refused at 3 pm'};n5.unclear='name of the back cream'}}
 D.incidents.forEach(i=>{i.when=dayName(i.day,1)+', '+i.when.split(', ').pop()});
-const KEY='carenotes-data-v1',UIKEY='carenotes-ui-v1';
+const KEY='carenotes-data-v2',UIKEY='carenotes-ui-v1';
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.v===1)Object.assign(D,s.D)}catch{}
+if(!D.reports)D.reports=[];
 if(D.shiftDay!==TODAY){D.shift={};D.done={};D.shiftType={};D.shiftDay=TODAY}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify({v:1,D}));localStorage.setItem(UIKEY,JSON.stringify({role:st.role,client:st.client,fs:st.fs,dark:st.dark}))}catch{}}
 document.addEventListener('click',e=>{

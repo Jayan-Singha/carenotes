@@ -212,3 +212,4 @@ video.cam{transform:scaleX(-1)}
  .two{gap:8px}
 }
 .steps.teal span.on{background:var(--teal)}
+.weeknav{display:flex;align-items:center;gap:8px}.weeknav b{flex:1;text-align:center}

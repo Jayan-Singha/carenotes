@@ -5,9 +5,10 @@ It follows the CareNotes prototype: one client in focus (☰ to switch), quick-l
 (water, food, medicine, toilet, sleep, activity, mood, personal care, seizure timer, vitals, NDIS goals, notes),
 a schedule, a 6-step incident report, a care plan families can edit, and a Week tab with every carer's logs.
 
-At the end of a shift the carer does a 5-step handover: checklist (filled in from their logs), a voice note in
-their own language (WAV), an English note with read-aloud and a confirm tick, and a short selfie ID video.
-A weekly check finds missing, blank, short or overlapping notes and drafts feedback for each worker.
+End shift works exactly like the prototype. The shift-notes brief lives in its own **Report** tab:
+a 5-step shift report with a checklist (filled in from the carer's logs), a voice note in their own language (WAV),
+an English note with read-aloud and a confirm tick, and a short selfie ID video. The Report tab also has a weekly
+check (missing, blank, short or overlapping reports, with feedback for each worker) and a weekly PDF and CSV.
 
 > All data in this repository is made up. Never commit real care notes, recordings or names.
 
