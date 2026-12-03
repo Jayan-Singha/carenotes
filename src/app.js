@@ -249,7 +249,9 @@ function openForm(type){st.draft={t:nowHM()};if(type==='water')st.draft.drink='W
 const S={
 'c-today':()=>{const c=CC(),on=D.shift[c.id]==='on',sch=D.sched[c.id],dn=D.done[c.id]||[];const nx=sch.findIndex((_,k)=>!dn.includes(k));const hand=D.notes.find(n=>n.client===c.id);
  const al=D.carerAlerts.filter(a=>a.client===c.id&&!a.read);
+ const h=+nowHM().slice(0,2),hi=h<5?'Good night':h<12?'Good morning':h<17?'Good afternoon':'Good evening',pc=sch.length?Math.round(dn.length/sch.length*100):0,sw=summary(c.id).w;
  return{t:c.name,sub:on?`On shift since ${fmt(D.shiftStart[c.id])}`:c.shift,menu:1,body:`
+ <div class="hello"><div class="grow"><b>${hi}, ${esc(D.me.name)}</b><span>${esc(dayName(TODAY,1))} · ${on?`${esc(c.first)}'s shift is under way`:D.shift[c.id]==='done'?'Shift handed over':`Shift ${esc(c.shift.replace(/^Today /,'today '))}`}</span><span class="mini">${ic('drop')} ${(sw/1000).toFixed(2).replace(/0$/,'')} of ${c.water/1000} L water</span></div><div class="ring" style="--p:${pc}" role="img" aria-label="${dn.length} of ${sch.length} schedule items done"><span><b>${dn.length}/${sch.length}</b>done</span></div></div>
  <div class="pills">${c.flags.map(f=>`<span class="tag sand">${esc(f)}</span>`).join('')}</div>
  ${al.map(a=>`<button class="info" data-go="c-plan-read">${ic('bell')}<span><b>Care plan changed</b><br>${esc(a.text)}. Tap to read.</span></button>`).join('')}
  ${!on&&hand?`<button class="info" data-go="note:${hand.id}">${ic('msg')}<span><b>Handover from ${esc(hand.by)}</b><br>${esc(hand.text.slice(0,90))}${hand.text.length>90?'…':''}</span></button>`:''}

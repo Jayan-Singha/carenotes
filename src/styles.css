@@ -249,3 +249,17 @@ button.row:hover,.note:hover{border-color:var(--teal)}
 @media (max-width:430px){.tile svg{width:34px;height:34px;padding:7px}.tabs button svg{width:46px;height:28px;padding:3px 12px}}
 @media (prefers-reduced-motion:reduce){.row,.tile,.note,.chip,.btn,.dy,.tabs button,.ck2,.ib{transition:none}.row:active,.tile:active,.note:active,.btn:active,.chip:active,.dy:active{transform:none}}
 .row i{line-height:1.35}.row{align-items:center}
+
+/* ---------- Today greeting with shift progress ring ---------- */
+.hello{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:18px;color:var(--onteal);
+ background:linear-gradient(135deg,var(--teal),color-mix(in srgb,var(--teal) 70%,#0e3b36));box-shadow:var(--shadow-lg)}
+.hello b{display:block;font-size:1.15em;letter-spacing:-.01em}
+.hello span{display:block;font-size:14px;opacity:.9}
+.hello .mini{display:flex;align-items:center;gap:4px;margin-top:6px;font-size:13px;opacity:.85}
+.hello .mini svg{width:16px;height:16px}
+.ring{--p:0;width:68px;height:68px;border-radius:50%;flex:none;display:grid;place-items:center;
+ background:conic-gradient(var(--onteal) calc(var(--p)*1%),color-mix(in srgb,var(--onteal) 25%,transparent) 0)}
+.ring span{width:54px;height:54px;border-radius:50%;display:grid;place-content:center;text-align:center;font-size:11px;line-height:1.1;opacity:1;
+ background:color-mix(in srgb,var(--teal) 85%,#0e3b36)}
+.ring span b{font-size:16px}
+@media (max-width:430px){.hello{padding:12px 14px;gap:10px}.ring{width:60px;height:60px}.ring span{width:48px;height:48px}}
