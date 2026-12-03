@@ -30,6 +30,9 @@ npm start        # serves on http://localhost:8080
 npm test         # unit tests (Node 20+)
 ```
 
+Every push to `main` is tested and published to GitHub Pages (`.github/workflows/pages.yml`).
+Open that link on a phone and choose "Add to Home Screen" to install it.
+
 Camera and microphone need `https://` or `localhost`.
 Settings → "Load sample notes" fills the app with made-up data.
 
