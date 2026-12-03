@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>CareNotes</title>
-  <meta name="description" content="CareNotes by CCDAS: end-of-shift notes for disability support workers.">
+  <meta name="description" content="CareNotes by CCDAS: shift notes, quick logs, incidents and handovers for disability support teams.">
   <meta name="theme-color" content="#1f6b63">
   <meta name="robots" content="noindex">
   <link rel="manifest" href="manifest.webmanifest">
@@ -12,22 +12,16 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="CareNotes">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="src/styles.css">
   <script type="module" src="src/app.js"></script>
 </head>
 <body>
-  <a class="skip" href="#main">Skip to content</a>
-  <header class="hd">
-    <img src="icons/icon.svg" alt="" width="36" height="36">
-    <div class="grow">
-      <h1 id="title">CareNotes</h1>
-      <small>CareNotes by CCDAS · <span id="client-name"></span></small>
-    </div>
-    <span class="tag sand" id="offline" hidden>Offline</span>
-  </header>
-  <main id="main" tabindex="-1"></main>
-  <nav id="tabs" aria-label="Main"></nav>
-  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <div class="shell">
+    <div class="topstrip"><span>Sample data · view as</span><button data-role="carer" aria-pressed="false">Carer</button><button data-role="family" aria-pressed="false">Family</button></div>
+    <div id="app" aria-live="polite"></div>
+  </div>
   <div id="print-area" aria-hidden="true"></div>
   <noscript>CareNotes needs JavaScript turned on.</noscript>
 </body>

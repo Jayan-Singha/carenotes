@@ -1,7 +1,7 @@
 // Service worker: keeps the app working with no signal (e.g. on a sleepover shift).
 // Bump VERSION when any app file changes so phones pick up the new copy.
 
-const VERSION = 'carenotes-v0.1.0';
+const VERSION = 'carenotes-v0.2.0';
 const FILES = [
   './',
   './index.html',
@@ -13,7 +13,6 @@ const FILES = [
   './src/app.js',
   './src/db.js',
   './src/recorder.js',
-  './src/demo.js',
   './src/lib/naming.js',
   './src/lib/wav.js',
   './src/lib/csv.js',

@@ -1,730 +1,551 @@
-// CareNotes by CCDAS: end-of-shift notes app.
-// Plain JavaScript modules, no build step, so it runs from any static host.
-
+// CareNotes by CCDAS. Built from the clickable prototype (2 Dec 2026), plus Vivek's brief:
+// mandatory checklist, voice note (WAV), English read-back, ID video, weekly check and PDF.
+// Sample people and notes are made up. Data stays on the phone (localStorage + IndexedDB).
 import { db, askPersistentStorage } from './db.js';
 import { VoiceRecorder, VideoRecorder, MAX_SECONDS } from './recorder.js';
-import { SHIFTS, LANGUAGES, shiftBaseName, extensionFor, todayLocal, weekStart, addDays, folderPath } from './lib/naming.js';
+import { SHIFTS, LANGUAGES, shiftBaseName, extensionFor, todayLocal } from './lib/naming.js';
 import { CHECKLIST, missingItems, answerText, isAlert } from './lib/checklist.js';
 import { weeklyCheck } from './lib/checks.js';
 import { toCsv } from './lib/csv.js';
-import { demoNotes } from './demo.js';
+{
+const IC={
+back:'<path d="m15 18-6-6 6-6"/>',
+menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+x:'<path d="M18 6 6 18M6 6l12 12"/>',
+users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+cal:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+alert:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/>',
+user:'<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+msg:'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+book:'<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+chart:'<path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/>',
+mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/>',
+cam:'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/>',
+bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+file:'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h5M16 13H8M16 17H8"/>',
+check:'<path d="M20 6 9 17l-5-5"/>',
+heart:'<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+next:'<path d="m9 18 6-6-6-6"/>',
+plus:'<path d="M12 5v14M5 12h14"/>',
+list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+drop:'<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"/>',
+food:'<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
+pill:'<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>',
+moon:'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+act:'<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+toilet:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>',
+zap:'<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',
+smile:'<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>',
+care:'<path d="M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"/>',
+vitals:'<path d="M3.22 12H9.5l.5-1 2 4.5 2-7 1.5 3.5h5.27"/>',
+target:'<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+stop:'<rect x="6" y="6" width="12" height="12" rx="2"/>',
+speak:'<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
+down:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+pen:'<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>'};
+const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nowHM=()=>new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Australia/Sydney'});
+const fmt=hm=>{if(!hm||!hm.includes(':'))return hm||'';let[h,m]=hm.split(':').map(Number);const ap=h>=12?'pm':'am';h=h%12||12;return`${h}:${String(m).padStart(2,'0')} ${ap}`};
+const TODAY=todayLocal();
+const rel=n=>{const x=new Date(TODAY+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+const arr=v=>Array.isArray(v)?v:(v?[v]:[]);
 
-// ---------- settings ----------
+/* ---------- sample data (made up) ---------- */
+const D={
+ clients:[
+  {id:'sam',name:'Sam M.',first:'Sam',ini:'SM',age:14,shift:'Today 2:00 to 6:00 pm',flags:['Epilepsy','Soft food','No nuts'],water:1500,expect:{AM:2,PM:2,Sleepover:1}},
+  {id:'rosa',name:'Rosa L.',first:'Rosa',ini:'RL',age:72,shift:'Tomorrow 9:00 am',flags:['Diabetes','Walking frame','Hard of hearing'],water:1500},
+  {id:'jordan',name:'Jordan K.',first:'Jordan',ini:'JK',age:27,shift:'Thu 10:00 am',flags:['Autism','Non-verbal','Gluten free'],water:2000}],
+ sched:{
+  sam:[['14:00','Arrive, read handover',''],['14:30','Afternoon tea and a drink','food'],['15:00','Movicol, 1 sachet in water','meds'],['15:30','Swimming at the leisure centre','activity'],['16:30','Toilet reminder','toilet'],['17:00','Shower and pyjamas','care'],['17:30','Dinner (soft food)','food'],['18:00','Hand over to Anita','end']],
+  rosa:[['09:00','Arrive, check blood sugar','vitals'],['09:30','Breakfast','food'],['10:00','Short walk with frame','activity'],['11:30','Lunch prep together','food']],
+  jordan:[['10:00','Arrive, visual schedule',''],['10:30','Bus to day program','activity'],['12:30','Lunch (gluten free)','food'],['13:30','Quiet time','mood']]},
+ done:{},
+ meds:{
+  sam:[{id:'kep',name:'Keppra (levetiracetam)',dose:'500 mg tablet',when:'8:00 am and 8:00 pm'},{id:'mov',name:'Movicol',dose:'1 sachet in 125 ml water',when:'3:00 pm'},{id:'mid',name:'Midazolam (in cheek)',dose:'5 mg',when:'Seizure over 5 minutes, per plan',prn:1},{id:'par',name:'Paracetamol',dose:'500 mg',when:'If in pain, max 4 a day',prn:1}],
+  rosa:[{id:'met',name:'Metformin',dose:'500 mg',when:'With breakfast and dinner'}],
+  jordan:[{id:'mel',name:'Melatonin',dose:'2 mg',when:'Bedtime (family gives)'}]},
+ goals:{sam:['Swim 10 m on his own','Make a sandwich','Ask for help with words'],rosa:['Walk to the letterbox','Cook a simple meal'],jordan:['Catch the bus with support','Use the picture board at lunch']},
+ logs:[
+  {c:'sam',type:'sleep',t:'06:30',day:TODAY,by:'Tom',d:{kind:'Night',from:'20:30',to:'06:30',q:'Good',woke:'Once'}},
+  {c:'sam',type:'toilet',t:'07:10',day:TODAY,by:'Tom',d:{kind:'Bowel',bristol:'4 Smooth',size:'Medium',where:'Toilet'}},
+  {c:'sam',type:'food',t:'07:30',day:TODAY,by:'Tom',d:{meal:'Breakfast',ate:'Most',texture:'Soft',what:'Porridge and banana'}},
+  {c:'sam',type:'meds',t:'08:00',day:TODAY,by:'Tom',d:{med:'Keppra (levetiracetam)',dose:'500 mg tablet',st:'Given'}},
+  {c:'sam',type:'water',t:'08:00',day:TODAY,by:'Tom',d:{amt:'250 ml',drink:'Water'}},
+  {c:'sam',type:'activity',t:'09:00',day:TODAY,by:'Tom',d:{what:['Walk','Shopping'],long:'30 min',joy:'Enjoyed it'}},
+  {c:'sam',type:'water',t:'10:30',day:TODAY,by:'Tom',d:{amt:'200 ml',drink:'Juice'}},
+  {c:'sam',type:'care',t:'08:30',day:TODAY,by:'Tom',d:{what:['Teeth','Dressing'],help:'Some help',skin:'Skin fine'}},
+  {c:'sam',type:'seizure',t:'16:10',day:rel(-2),by:'Tom',d:{dur:'1:40',type:'Tonic-clonic',seen:['Stiffening','Jerking'],rescue:'No',after:['Sleepy']}},
+  {c:'rosa',type:'vitals',t:'09:10',day:TODAY,by:'Tom',d:{sugar:'6.2'}},
+  {c:'sam',type:'water',t:'14:30',day:rel(-5),by:'Priya',d:{amt:'250 ml',drink:'Water'}},
+  {c:'sam',type:'meds',t:'15:00',day:rel(-5),by:'Priya',d:{med:'Movicol',dose:'1 sachet in 125 ml water',st:'Given'}},
+  {c:'sam',type:'activity',t:'15:30',day:rel(-5),by:'Priya',d:{what:['Cards','Music'],long:'1 hour',joy:'Enjoyed it'}},
+  {c:'sam',type:'mood',t:'16:00',day:rel(-5),by:'Priya',d:{mood:'Low',beh:['None'],trig:'Tired after school'}},
+  {c:'sam',type:'food',t:'17:30',day:rel(-5),by:'Priya',d:{meal:'Dinner',ate:'Half',texture:'Soft',what:'Shepherd\'s pie'}},
+  {c:'sam',type:'water',t:'16:40',day:rel(-5),by:'Priya',d:{amt:'200 ml',drink:'Milk'}},
+  {c:'sam',type:'water',t:'14:15',day:rel(-2),by:'Tom',d:{amt:'300 ml',drink:'Water'}},
+  {c:'sam',type:'food',t:'14:30',day:rel(-2),by:'Tom',d:{meal:'Afternoon tea',ate:'All',what:'Banana pancakes'}},
+  {c:'sam',type:'meds',t:'15:00',day:rel(-2),by:'Tom',d:{med:'Movicol',dose:'1 sachet in 125 ml water',st:'Given'}},
+  {c:'sam',type:'activity',t:'15:30',day:rel(-2),by:'Tom',d:{what:['Swimming'],long:'1 hour',joy:'Loved it'}},
+  {c:'sam',type:'goal',t:'15:45',day:rel(-2),by:'Tom',d:{g:'Swim 10 m on his own',how:'Did it!',note:'First time without the noodle'}},
+  {c:'sam',type:'sleep',t:'16:40',day:rel(-2),by:'Tom',d:{kind:'Nap',from:'16:15',to:'16:55',q:'Okay'}},
+  {c:'sam',type:'toilet',t:'17:10',day:rel(-2),by:'Tom',d:{kind:'Bowel',bristol:'3 Cracked',size:'Medium',where:'Toilet'}},
+  {c:'sam',type:'food',t:'17:30',day:rel(-2),by:'Tom',d:{meal:'Dinner',ate:'Most',texture:'Soft',what:'Fish and mash'}},
+  {c:'sam',type:'sleep',t:'07:00',day:rel(-1),by:'Tom',d:{kind:'Night',from:'21:00',to:'06:45',q:'Good',woke:'Not at all'}},
+  {c:'sam',type:'food',t:'07:30',day:rel(-1),by:'Tom',d:{meal:'Breakfast',ate:'All',what:'Weet-Bix'}},
+  {c:'sam',type:'meds',t:'08:00',day:rel(-1),by:'Tom',d:{med:'Keppra (levetiracetam)',dose:'500 mg tablet',st:'Given'}},
+  {c:'sam',type:'water',t:'08:15',day:rel(-1),by:'Tom',d:{amt:'250 ml',drink:'Water'}},
+  {c:'sam',type:'water',t:'14:20',day:rel(-1),by:'Priya',d:{amt:'250 ml',drink:'Water'}},
+  {c:'sam',type:'meds',t:'15:00',day:rel(-1),by:'Priya',d:{med:'Movicol',dose:'1 sachet in 125 ml water',st:'Refused'}},
+  {c:'sam',type:'activity',t:'15:30',day:rel(-1),by:'Priya',d:{what:['Cooking'],long:'1 hour',joy:'Enjoyed it',note:'Made a sandwich with some help'}},
+  {c:'sam',type:'goal',t:'15:35',day:rel(-1),by:'Priya',d:{g:'Make a sandwich',how:'Some progress'}},
+  {c:'sam',type:'care',t:'17:00',day:rel(-1),by:'Priya',d:{what:['Shower','Hair'],help:'Some help',skin:'Redness'}},
+  {c:'sam',type:'food',t:'17:30',day:rel(-1),by:'Priya',d:{meal:'Dinner',ate:'Most',texture:'Soft'}},
+  {c:'sam',type:'water',t:'16:30',day:rel(-1),by:'Priya',d:{amt:'200 ml',drink:'Juice'}}],
+ notes:[
+  {id:'n3',client:'sam',by:'Tom',when:'Today 10:58 am',day:TODAY,kind:'Morning shift',mood:'Good',text:'Slept well. Short walk to the shops, chose his own bread. Bowels open, type 4. Keppra given 8 am.',photos:1,replies:[],thanks:false},
+  {id:'n2',client:'sam',by:'Tom',when:'Mon 5:45 pm',day:rel(-2),kind:'Afternoon shift',mood:'Okay',text:'Swimming went well. Short seizure at 4:10 pm (1 min 40), slept after, then fine.',photos:2,replies:[{by:'Anita',text:'Thanks for handling it so calmly Tom.'}],thanks:true},
+  {id:'n5',client:'sam',by:'Priya',when:'Tue 6:02 pm',day:rel(-1),kind:'Afternoon shift',mood:'Good',text:'Cooked together and made his own sandwich with a little help. Refused Movicol at 3 pm, so watch his bowels. Slight redness on his back after the shower, cream on.',photos:1,replies:[],thanks:false},
+  {id:'n4',client:'sam',by:'Tom',when:'Tue 10:30 am',day:rel(-1),kind:'Morning shift',mood:'Great',text:'Slept right through. Keppra 8 am. Happy and chatty.',photos:0,replies:[],thanks:false},
+  {id:'n1',client:'sam',by:'Priya',when:'Fri 6:04 pm',day:rel(-5),kind:'Afternoon shift',mood:'Okay',text:'A bit tired after school. Played cards, then quiet music.',photos:0,replies:[],thanks:false},
+  {id:'n0',client:'rosa',by:'Tom',when:'Mon 11:30 am',day:rel(-2),kind:'Morning shift',mood:'Good',text:'Watered the tomatoes together. Sugar 6.4 before lunch.',photos:0,replies:[],thanks:false}],
+ incidents:[
+  {id:'i1',client:'sam',kind:'Injury',when:'Tue 24 Nov, 3:40 pm',day:rel(-8),where:'Community',what:'Small graze on left knee after tripping on the path.',action:'First aid, Called family',hurt:'Minor',body:['Knee'],by:'Priya',status:'Closed',closedBy:'Anita'}],
+ plan:[
+  {id:'p6',client:'sam',cat:'Seizures',title:'Seizure plan',body:'Time it. Keep Sam safe, on his side, nothing in his mouth. Over 5 minutes: midazolam 5 mg in cheek, call 000, then call Anita.',by:'Anita',date:'2 Nov',old:[]},
+  {id:'p7',client:'sam',cat:'Medicines',title:'Daily medicines',body:'Keppra 500 mg at 8 am and 8 pm. Movicol 1 sachet at 3 pm. Paracetamol only if in pain, max 4 a day.',by:'Anita',date:'2 Nov',old:[]},
+  {id:'p1',client:'sam',cat:'Eating and drinking',title:'Lunch: soft foods',body:'Cut food into small pieces. No nuts.',by:'Anita',date:'28 Nov',old:[{body:'Cut food into small pieces.',by:'Anita',date:'2 Nov'}]},
+  {id:'p5',client:'sam',cat:'Eating and drinking',title:'Drinks',body:'Aim for 1.5 litres a day. Offer a drink every hour.',by:'Anita',date:'2 Nov',old:[]},
+  {id:'p8',client:'sam',cat:'Toilet',title:'Toilet and bowels',body:'Remind every 2 hours. Tell Anita if no bowel motion for 3 days.',by:'Anita',date:'2 Nov',old:[]},
+  {id:'p2',client:'sam',cat:'Calming',title:'Calming',body:'Quiet room, music on low. Offer the blue blanket.',by:'Anita',date:'2 Nov',old:[]},
+  {id:'p3',client:'sam',cat:'Recipes',title:'Banana pancakes',body:'2 eggs, 1 ripe banana, mash and fry small. Sam likes helping flip them.',by:'Anita',date:'15 Nov',old:[]},
+  {id:'r1',client:'rosa',cat:'Medicines',title:'Diabetes',body:'Check sugar before meals. Under 4: give juice, recheck in 15 minutes.',by:'Lena',date:'1 Nov',old:[]},
+  {id:'j1',client:'jordan',cat:'Calming',title:'Communication',body:'Uses a picture board. Give time to answer. Headphones help in noisy places.',by:'Mark',date:'1 Nov',old:[]}],
+ carerAlerts:[],familyUnseen:0,shift:{},shiftStart:{},shiftType:{},shiftDay:TODAY,me:{name:'Priya',lang:'Telugu'},
+ team:[{n:'Priya',r:'Carer'},{n:'Tom',r:'Carer'},{n:'Anita',r:'Family + manager rights'},{n:'Vivek',r:'CCDAS manager'}],
+ week:[[rel(0),'sam','2:00 to 6:00 pm'],[rel(1),'rosa','9:00 am to 12:00 pm'],[rel(1),'jordan','1:00 to 4:00 pm'],[rel(2),'sam','2:00 to 6:00 pm'],[rel(3),'jordan','10:00 am to 2:00 pm']],
+ remind:false
+};
+const st={role:null,client:'sam',day:TODAY,tab:null,stack:[],draft:{},inc:null,fs:17,dark:false,menu:false,filter:'All',sz:null,toastT:0};
+const app=document.getElementById('app');
+const C=id=>D.clients.find(c=>c.id===id);
+const CC=()=>C(st.client);
 
-const DEFAULT_SETTINGS = {
-  client: 'Sam',
-  team: [
-    { name: 'Priya', language: 'Telugu' },
-    { name: 'Arjun', language: 'Punjabi' },
-    { name: 'Simran', language: 'Hindi' },
-    { name: 'Maya', language: 'Nepali' },
-  ],
-  shiftTimes: { AM: ['07:00', '15:00'], PM: ['15:00', '21:00'], Sleepover: ['21:00', '07:00'] },
-  minWords: 20,
+/* ---------- forms ---------- */
+const F={
+ water:{l:'Water',i:'drop',f:[{k:'amt',l:'How much?',o:['100 ml','150 ml','200 ml','250 ml','300 ml','500 ml'],req:1},{k:'drink',l:'Drink',o:['Water','Juice','Milk','Cordial','Tea','Thickened']},{k:'how',l:'How',o:['Cup','Bottle','Straw','With help']},{k:'t',l:'Time',type:'time'}],sum:d=>`${d.amt} ${(d.drink||'drink').toLowerCase()}`},
+ food:{l:'Food',i:'food',f:[{k:'meal',l:'Which meal?',o:['Breakfast','Morning tea','Lunch','Afternoon tea','Dinner','Supper','Snack'],req:1},{k:'ate',l:'How much ate?',o:['None','A little','Half','Most','All'],req:1},{k:'texture',l:'Texture',o:['Regular','Soft','Minced','Puréed']},{k:'help',l:'Help needed',o:['On own','Some help','Full help']},{k:'flags',l:'Any problems?',o:['Coughed','Choked','Refused','Felt sick','None'],m:1},{k:'what',l:'What was it?',type:'text',ph:'e.g. Pasta and peas'},{k:'t',l:'Time',type:'time'}],sum:d=>`${d.meal}: ate ${String(d.ate).toLowerCase()}${d.what?' · '+d.what:''}`},
+ sleep:{l:'Sleep',i:'moon',f:[{k:'kind',l:'Nap or night?',o:['Nap','Night'],req:1},{k:'from',l:'Fell asleep',type:'time'},{k:'to',l:'Woke up',type:'time'},{k:'q',l:'How was it?',o:['Restless','Okay','Good']},{k:'woke',l:'Woke during',o:['Not at all','Once','2 to 3 times','Many times']}],sum:d=>`${d.kind}${d.from&&d.to?`, ${fmt(d.from)} to ${fmt(d.to)}`:''}${d.q?' · '+d.q.toLowerCase():''}`},
+ activity:{l:'Activity',i:'act',f:[{k:'what',l:'What did they do?',o:['Walk','Park','Swimming','Cooking','Art','Music','Cards','Shopping','Outing','Therapy exercises','Screen time'],m:1,req:1},{k:'long',l:'How long?',o:['15 min','30 min','1 hour','2 hours+']},{k:'joy',l:'How did they find it?',o:['Did not join','Joined a bit','Enjoyed it','Loved it']},{k:'note',l:'Notes',type:'text',ph:'Anything new or worth sharing'},{k:'t',l:'Time',type:'time'}],sum:d=>`${arr(d.what).join(', ')}${d.long?' · '+d.long:''}${d.joy?' · '+d.joy.toLowerCase():''}`},
+ toilet:{l:'Toilet',i:'toilet',f:[{k:'kind',l:'Type',o:['Bowel','Bladder'],req:1},{k:'bristol',l:'Stool type (Bristol chart)',o:['1 Hard lumps','2 Lumpy','3 Cracked','4 Smooth','5 Soft blobs','6 Mushy','7 Watery'],show:d=>d.kind==='Bowel'},{k:'size',l:'Amount',o:['Small','Medium','Large']},{k:'where',l:'Where',o:['Toilet','Pad','Accident']},{k:'flags',l:'Any concerns?',o:['Blood','Pain','Straining','None'],m:1},{k:'t',l:'Time',type:'time'}],sum:d=>`${d.kind}${d.bristol?', type '+d.bristol.split(' ')[0]:''}${d.size?' · '+d.size.toLowerCase():''}${d.where?' · '+d.where.toLowerCase():''}`},
+ mood:{l:'Mood',i:'smile',f:[{k:'mood',l:'Mood',o:['Upset','Low','Okay','Good','Great'],req:1},{k:'beh',l:'Behaviours seen',o:['None','Yelling','Hitting','Self-harm','Running off','Throwing','Refusing'],m:1},{k:'trig',l:'What set it off?',type:'text',ph:'e.g. Loud noise at the shops'},{k:'helped',l:'What helped?',o:['Quiet room','Music','Blanket','Walk','Snack','Time alone'],m:1},{k:'t',l:'Time',type:'time'}],sum:d=>`${d.mood}${arr(d.beh).filter(x=>x!=='None').length?' · '+arr(d.beh).filter(x=>x!=='None').join(', '):''}`},
+ care:{l:'Personal care',i:'care',f:[{k:'what',l:'What was done?',o:['Shower','Bath','Teeth','Dressing','Hair','Shave','Nails','Pad change','Skin cream'],m:1,req:1},{k:'help',l:'Help needed',o:['On own','Some help','Full help']},{k:'skin',l:'Skin check',o:['Skin fine','Redness','Rash','Pressure area','Bruise']},{k:'t',l:'Time',type:'time'}],sum:d=>`${arr(d.what).join(', ')}${d.skin&&d.skin!=='Skin fine'?' · '+d.skin:''}`},
+ vitals:{l:'Vitals',i:'vitals',f:[{k:'temp',l:'Temp (°C)',type:'num',half:1},{k:'hr',l:'Heart rate',type:'num',half:1},{k:'bp',l:'Blood pressure',type:'line',ph:'120/80',half:1},{k:'spo2',l:'Oxygen (%)',type:'num',half:1},{k:'sugar',l:'Blood sugar (mmol/L)',type:'num',half:1},{k:'kg',l:'Weight (kg)',type:'num',half:1},{k:'t',l:'Time',type:'time'}],sum:d=>[d.temp&&d.temp+'°C',d.hr&&d.hr+' bpm',d.bp&&'BP '+d.bp,d.spo2&&d.spo2+'%',d.sugar&&'sugar '+d.sugar,d.kg&&d.kg+' kg'].filter(Boolean).join(' · ')||'Checked'},
+ goal:{l:'NDIS goals',i:'target',f:[{k:'g',l:'Which goal?',o:c=>D.goals[c],req:1},{k:'how',l:'How did it go?',o:['Did not try','Tried','Some progress','Did it!'],req:1},{k:'note',l:'What happened',type:'text',ph:'Small wins count'},{k:'t',l:'Time',type:'time'}],sum:d=>`${d.g}: ${String(d.how).toLowerCase()}`},
+ note:{l:'Note',i:'pen',f:[{k:'text',l:'Note',type:'text',req:1,ph:'Anything the team or family should know'},{k:'t',l:'Time',type:'time'}],sum:d=>d.text},
+ meds:{l:'Medicine',i:'pill',sum:d=>`${d.med}: ${String(d.st).toLowerCase()}${d.why?' · '+d.why:''}`},
+ seizure:{l:'Seizure',i:'zap',sum:d=>`${d.type||'Seizure'}, ${d.dur}${d.rescue&&d.rescue!=='No'?' · rescue medicine given':''}`}};
+const TILES=['water','food','meds','toilet','sleep','activity','mood','care','seizure','vitals','goal','note'];
+const SZF=[{k:'type',l:'What kind?',o:['Tonic-clonic','Absence','Focal','Drop','Not sure']},{k:'seen',l:'What did you see?',o:['Stiffening','Jerking','Staring','Lip smacking','Wet themselves','Blue lips','Fell'],m:1},{k:'rescue',l:'Rescue medicine?',o:['No','Yes, midazolam']},{k:'after',l:'After',o:['Sleepy','Confused','Back to normal','Injured'],m:1},{k:'note',l:'Notes',type:'text',ph:'What were they doing before?'}];
+const INC=[
+ {h:'What kind?',f:[{k:'kind',l:'',o:['Fall','Injury','Seizure','Choking','Behaviour','Medication error','Missing person','Property damage','Abuse or neglect concern','Other'],req:1}]},
+ {h:'When and where?',f:[{k:'t',l:'Time',type:'time'},{k:'where',l:'Where',o:['Home','Bedroom','Bathroom','Kitchen','Car','Community','Pool','School'],req:1}]},
+ {h:'What happened?',f:[{k:'what',l:'In plain words',type:'text',req:1,ph:'Say it plainly. Tap the mic to speak…'},{k:'wit',l:'Who saw it?',o:['Only me','Another carer','Family','Public'],m:1}]},
+ {h:'Anyone hurt?',f:[{k:'hurt',l:'',o:['No','Minor','Needs a doctor','Ambulance called'],req:1},{k:'body',l:'Where on the body?',o:['Head','Face','Arm','Hand','Leg','Knee','Back','Other'],m:1,show:d=>d.hurt&&d.hurt!=='No'}]},
+ {h:'What did you do?',f:[{k:'act',l:'',o:['First aid','Rescue medicine','Called 000','Called family','Called manager','Stayed with them','Removed hazard'],m:1,req:1},{k:'more',l:'Anything else',type:'text',ph:'Optional'}]},
+ {h:'Check and send',f:[]}];
+
+/* ---------- helpers ---------- */
+const opts=o=>typeof o==='function'?o(st.client):o;
+const chips=(key,o,multi,red)=>`<div class="chips${red?' red':''}" role="group">${o.map(v=>{const d=st.draft[key];const on=multi?arr(d).includes(v):d===v;return`<button class="chip" data-chip="${esc(key)}" data-v="${esc(v)}" data-multi="${multi?1:0}" aria-pressed="${on}">${esc(v)}</button>`}).join('')}</div>`;
+function field(f,red){if(f.show&&!f.show(st.draft))return'';const lab=f.l?`<div class="lbl">${esc(f.l)}${f.req?'':' <span style="font-weight:400">(optional)</span>'}</div>`:'';
+ const v=esc(st.draft[f.k]??'');
+ let c;if(f.type==='text')c=`<textarea data-f="${f.k}" placeholder="${esc(f.ph||'')}">${v}</textarea>`;
+ else if(f.type==='time')c=`<input type="time" data-f="${f.k}" value="${v}">`;
+ else if(f.type==='num')c=`<input type="number" inputmode="decimal" step="any" data-f="${f.k}" value="${v}">`;
+ else if(f.type==='line')c=`<input type="text" data-f="${f.k}" value="${v}" placeholder="${esc(f.ph||'')}">`;
+ else c=chips(f.k,opts(f.o),f.m,red);
+ return f.half?`<div>${lab}${c}</div>`:lab+c}
+const fields=(fs,red)=>{let h='',half=[];const flush=()=>{if(half.length){h+=`<div class="grid2">${half.join('')}</div>`;half=[]}};fs.forEach(f=>{if(f.half)half.push(field(f,red));else{flush();h+=field(f,red)}});flush();return h};
+const ok=fs=>fs.filter(f=>f.req&&(!f.show||f.show(st.draft))).every(f=>{const v=st.draft[f.k];return Array.isArray(v)?v.length:String(v??'').trim()});
+function saveFields(){app.querySelectorAll('[data-f]').forEach(e=>st.draft[e.dataset.f]=e.value)}
+const todayLogs=c=>D.logs.filter(l=>l.c===c&&l.day===TODAY);
+const mins=t=>{const[a,b]=(t||'0:0').split(':').map(Number);return a*60+b};
+function summary(c,day=TODAY){const L=D.logs.filter(l=>l.c===c&&l.day===day);const w=L.filter(l=>l.type==='water').reduce((a,l)=>a+parseInt(l.d.amt),0);
+ const food=L.filter(l=>l.type==='food');const med=L.filter(l=>l.type==='meds'&&l.d.st==='Given').length;const due=D.meds[c].filter(m=>!m.prn).reduce((a,m)=>a+(m.when.includes(' and ')?2:1),0);
+ const bw=D.logs.filter(l=>l.c===c&&l.type==='toilet'&&l.d.kind==='Bowel'&&l.day<=day).sort((a,b)=>(b.day+b.t).localeCompare(a.day+a.t))[0];
+ const sl=L.filter(l=>l.type==='sleep').pop();const sz=L.filter(l=>l.type==='seizure').length;const mood=L.filter(l=>l.type==='mood').pop();
+ return{w,food,med,due,bw,sl,sz,mood,n:L.length}}
+const sumCard=(c,day=TODAY)=>{const s=summary(c,day),cl=C(c),tw=day===TODAY?' today':'';return`<div class="card sum">
+ <div class="r">${ic('drop')}<span>Water</span><em>${(s.w/1000).toFixed(2).replace(/0$/,'')} of ${cl.water/1000} L</em><div class="meter"><span style="width:${Math.min(100,s.w/cl.water*100)}%"></span></div></div>
+ <div class="r">${ic('food')}<span>Food</span><em>${s.food.length?esc(s.food.map(f=>f.d.meal+' ('+String(f.d.ate).toLowerCase()+')').join(', ')):'Nothing yet'}</em></div>
+ <div class="r">${ic('pill')}<span>Medicine</span><em>${s.med} of ${s.due} given</em></div>
+ <div class="r">${ic('toilet')}<span>Last bowel</span><em>${s.bw?(s.bw.day===day?(tw?'Today ':'Same day '):s.bw.day.slice(8)+'/'+s.bw.day.slice(5,7)+' ')+fmt(s.bw.t)+(s.bw.d.bristol?', type '+esc(s.bw.d.bristol[0]):''):'None logged'}</em></div>
+ <div class="r">${ic('moon')}<span>Sleep</span><em>${s.sl?esc(F.sleep.sum(s.sl.d)):'Not logged'}</em></div>
+ <div class="r">${ic('zap')}<span>Seizures</span><em>${s.sz?`<b style="color:var(--coral)">${s.sz}${tw}</b>`:'None'+tw}</em></div></div>`};
+const logRow=l=>`<div class="lg"><span class="ico${l.type==='seizure'?' sz':''}">${ic(F[l.type].i)}</span><div><b>${fmt(l.t)} · ${esc(F[l.type].l)}</b><div>${esc(F[l.type].sum(l.d))}</div><span>${esc(l.by)}</span></div></div>`;
+const noteCard=n=>`<button class="note" data-go="note:${n.id}"><b>${esc(n.kind)} · ${esc(n.when)}</b><p>${esc(n.text)}</p><span class="meta">From ${esc(n.by)} (carer) · Mood ${esc(n.mood)}${n.photos?` · ${n.photos} photo${n.photos>1?'s':''}`:''}${n.replies.length?` · ${n.replies.length} repl${n.replies.length>1?'ies':'y'}`:''}${n.thanks?' · Thanked':''}</span></button>`;
+const incCard=i=>`<button class="note inc" data-go="inc:${i.id}"><b>Incident: ${esc(i.kind.toLowerCase())} · ${esc(i.when)}</b><p>${esc(i.what)}</p><span class="tag ${i.status==='Open'?'red':''}">${esc(i.status)}</span> <span class="meta">${esc(C(i.client).first)} · reported by ${esc(i.by)}</span></button>`;
+const DN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const dt=d=>new Date(d+'T00:00:00Z');const iso=x=>x.toISOString().slice(0,10);
+const addD=(d,n)=>{const x=dt(d);x.setUTCDate(x.getUTCDate()+n);return iso(x)};
+const weekOf=d=>{const x=dt(d),k=(x.getUTCDay()+6)%7;return Array.from({length:7},(_,i)=>addD(d,i-k))};
+const dayName=(d,full)=>{const x=dt(d);return full?`${DN[x.getUTCDay()]} ${x.getUTCDate()} ${MN[x.getUTCMonth()]}`:DN[x.getUTCDay()]};
+const nowStr=()=>'Today '+fmt(nowHM());
+
+/* ---------- brief features: handover with checklist, voice note, read-back and ID video ---------- */
+const HO=['Checklist','Voice note','English note','ID video','Check and send'];
+const KIND={AM:'Morning shift',PM:'Afternoon shift',Sleepover:'Sleepover'};
+const guessShift=()=>{const h=+nowHM().slice(0,2);return h>=20||h<5?'Sleepover':h<13?'AM':'PM'};
+const mmss=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+const urls=new WeakMap();const url=b=>{if(!urls.has(b))urls.set(b,URL.createObjectURL(b));return urls.get(b)};
+const shortDay=d=>`${+d.slice(8)} ${MN[+d.slice(5,7)-1]}`;
+const niceDates=t=>String(t).replace(/\d{4}-\d{2}-\d{2}/g,d=>`${dayName(d).slice(0,3)} ${shortDay(d)}`);
+let voice=null,video=null,recT=null,dict=null;
+function stopMedia(){clearInterval(recT);recT=null;voice?.cancel();voice=null;video?.release();video=null;try{window.speechSynthesis?.cancel()}catch{}try{dict?.abort()}catch{}dict=null}
+const answers=()=>Object.fromEntries(CHECKLIST.map(i=>[i.key,{value:st.draft['ck_'+i.key],details:st.draft['ckd_'+i.key]||''}]));
+function baseName(){try{return shiftBaseName({client:CC().first,date:TODAY,shift:D.shiftType[st.client]||guessShift(),worker:D.me.name})}catch{return'note'}}
+/* Fills in the checklist from what the carer already logged this shift. They still check every answer. */
+function prefill(c){const L=D.logs.filter(l=>l.c===c&&l.day===TODAY&&l.by===D.me.name);const d={};
+ const food=L.filter(l=>l.type==='food');if(food.length){const a=food.map(f=>f.d.ate);d.ck_meals=a.includes('None')?'Refused':a.every(x=>x==='All'||x==='Most')?'Eaten':'Partly eaten'}
+ const meds=L.filter(l=>l.type==='meds');if(meds.length){const bad=meds.filter(m=>m.d.st!=='Given');d.ck_meds=bad.length?'Missed or refused':'Given as charted';if(bad.length)d.ckd_meds=bad.map(m=>`${m.d.med}: ${String(m.d.st).toLowerCase()}`).join('; ')}
+ if(L.some(l=>l.type==='activity'))d.ck_activities='Done';
+ const sz=L.filter(l=>l.type==='seizure');if(sz.length){d.ck_seizures='Yes';d.ckd_seizures=sz.map(l=>`${fmt(l.t)}, ${F.seizure.sum(l.d)}`).join('; ')}
+ const inc=D.incidents.filter(i=>i.client===c&&i.day===TODAY&&i.by===D.me.name);if(inc.length){d.ck_incidents='Yes';d.ckd_incidents=inc.map(i=>`${i.kind}: ${i.what}`).join('; ')}
+ return d}
+function hoOk(s=st.ho?.step){const d=st.draft;
+ if(s===0)return!!d.mood&&!missingItems(answers()).length;
+ if(s===1)return!!st.ho.audio;
+ if(s===2)return!!String(d.text||'').trim()&&!!d.confirmed;
+ if(s===3)return!!st.ho.video;
+ return true}
+const words=t=>String(t||'').trim().split(/\s+/).filter(Boolean).length;
+function noteText(n){return[`CareNotes shift note: ${C(n.client).name}`,`${n.date} · ${n.shift} · ${n.start} to ${n.end}`,`Worker: ${n.worker} · spoke ${n.language}`,'',
+ ...CHECKLIST.map(i=>`${i.label}: ${answerText(n.checklist?.[i.key])||'not answered'}`),'','English note:',n.englishNote||'',
+ ...(n.originalText?['',`Original (${n.language}):`,n.originalText]:[]),...(n.unclear?['',`Unclear: ${n.unclear}`]:[]),'',`Read back and confirmed: ${n.confirmed?'yes':'no'}`,`Files: ${n.audioFile}, ${n.videoFile}`].join('\n')}
+function download(blob,name){const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(blob),download:name});document.body.append(a);a.click();a.remove()}
+async function hydrate(){for(const el of app.querySelectorAll('[data-media]')){const n=D.notes.find(x=>x.id===el.dataset.media);if(!n?.media)continue;
+ let m;try{m=await db.getNote(n.id)}catch{}const box=el.querySelector('.mbox');if(!box)continue;
+ if(!m){box.innerHTML='<p class="meta">Recordings are on the phone that made this note.</p>';continue}
+ box.innerHTML=`${m.audioBlob?`<audio controls src="${url(m.audioBlob)}"></audio>`:''}${m.videoBlob?`<video class="clip" controls playsinline src="${url(m.videoBlob)}"></video>`:''}
+ <div class="dl">${m.audioBlob?`<button class="btn alt sm" data-act="dlwav" data-id="${esc(n.id)}">${ic('down')} WAV</button>`:''}${m.videoBlob?`<button class="btn alt sm" data-act="dlvid" data-id="${esc(n.id)}">${ic('down')} Video</button>`:''}<button class="btn alt sm" data-act="dltxt" data-id="${esc(n.id)}">${ic('down')} Text</button></div>`}}
+function printHtml(html,title){const p=document.getElementById('print-area');p.innerHTML=html;const old=document.title;document.title=title;window.print();document.title=old}
+/* ---------- navigation ---------- */
+const TABS={carer:[['c-today','Today','cal'],['c-log','Week','list'],['c-plan','Care plan','book'],['c-incidents','Incidents','alert']],
+ family:[['f-updates','Updates','msg'],['f-plan','Care plan','book'],['f-progress','Progress','chart'],['me','Me','user']]};
+const cur=()=>st.stack[st.stack.length-1];
+function go(s){stopMedia();st.resetArm=false;st.stack.push(s);render();app.querySelector('.body')?.scrollTo(0,0)}
+function back(){stopMedia();st.stack.pop();render()}
+function tab(t){stopMedia();st.resetArm=false;st.tab=t;st.stack=[t];if(t==='c-today')D.carerAlerts.forEach(a=>a.seen=true);if(t==='f-updates')D.familyUnseen=0;render();app.querySelector('.body')?.scrollTo(0,0)}
+function setRole(r){st.role=r;st.menu=false;if(r==='family')st.client='sam';document.querySelectorAll('[data-role]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.role===r));tab(TABS[r][0][0]);
+ if(r==='family'&&D.familyUnseen)push('New update for Sam');if(r==='carer'&&D.carerAlerts.some(a=>!a.seen))push('Care plan changed');}
+function toast(t){const e=app.querySelector('.toast');if(!e)return;e.textContent=t;e.classList.add('show');clearTimeout(st.toastT);st.toastT=setTimeout(()=>e.classList.remove('show'),2600)}
+function push(t){setTimeout(()=>{const e=app.querySelector('.push');if(!e)return;e.querySelector('b').textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),3200)},350)}
+function openForm(type){st.draft={t:nowHM()};if(type==='water')st.draft.drink='Water';if(type==='seizure')st.sz=null;if(type==='end'){A.endstart();return}go('form:'+type)}
+
+/* ---------- screens ---------- */
+const S={
+'c-today':()=>{const c=CC(),on=D.shift[c.id]==='on',sch=D.sched[c.id],dn=D.done[c.id]||[];const nx=sch.findIndex((_,k)=>!dn.includes(k));const hand=D.notes.find(n=>n.client===c.id);
+ const al=D.carerAlerts.filter(a=>a.client===c.id&&!a.read);
+ return{t:c.name,sub:on?`On shift since ${fmt(D.shiftStart[c.id])}`:c.shift,menu:1,body:`
+ <div class="pills">${c.flags.map(f=>`<span class="tag sand">${esc(f)}</span>`).join('')}</div>
+ ${al.map(a=>`<button class="info" data-go="c-plan-read">${ic('bell')}<span><b>Care plan changed</b><br>${esc(a.text)}. Tap to read.</span></button>`).join('')}
+ ${!on&&hand?`<button class="info" data-go="note:${hand.id}">${ic('msg')}<span><b>Handover from ${esc(hand.by)}</b><br>${esc(hand.text.slice(0,90))}${hand.text.length>90?'…':''}</span></button>`:''}
+ <button class="row" data-act="pastday" data-id="${addD(TODAY,-1)}">${ic('cal')}<span class="grow"><b>Earlier this week</b><i>Logs, notes and handovers from past shifts</i></span>${ic('next')}</button>
+ ${nx>=0?`<div class="sec"><h3>Next up</h3><span class="meta">${fmt(sch[nx][0])}</span></div><button class="row" data-act="sched" data-id="${nx}">${ic('clock')}<span class="grow"><b>${esc(sch[nx][1])}</b><i>Tap to log it</i></span>${ic('next')}</button>`:''}
+ <div class="sec"><h3>Quick log</h3><span class="meta">Tap, pick, save</span></div>
+ <div class="tiles">${TILES.map(k=>`<button class="tile${k==='seizure'?' sz':''}" data-act="form" data-id="${k}">${ic(F[k].i)}${F[k].l}<small>${tileStat(c.id,k)}</small></button>`).join('')}</div>
+ <div class="sec"><h3>Today so far</h3><button class="tl" data-act="pastday" data-id="${TODAY}">Past days</button></div>${sumCard(c.id)}
+ <div class="sec"><h3>Schedule</h3><span class="meta">${dn.length} of ${sch.length} done</span></div>
+ <div class="card tline">${sch.map((s,k)=>`<div class="ti${dn.includes(k)?' done':''}${k===nx?' nextup':''}"><time>${fmt(s[0])}</time><button class="ck" role="checkbox" aria-checked="${dn.includes(k)}" aria-label="Done: ${esc(s[1])}" data-act="tick" data-id="${k}"><span>${dn.includes(k)?ic('check'):''}</span></button><button class="tx" data-act="sched" data-id="${k}">${esc(s[1])}</button></div>`).join('')}</div>
+ <button class="btn alt red" data-act="incstart">${ic('alert')} Report incident</button>`,
+ foot:on?`<button class="btn" data-act="endstart">End shift and hand over</button>`:`<button class="btn" data-go="checkin">Start shift with ${esc(c.first)}</button>`}},
+form:type=>{const x=F[type];if(type==='meds')return medsScreen();if(type==='seizure')return szScreen();const fs=x.f;st.cf=fs;
+ const extra=type==='water'?`<p class="hint">${(summary(st.client).w/1000).toFixed(2)} of ${CC().water/1000} L so far today.</p>`:'';
+ return{t:x.l,sub:CC().name,body:extra+fields(fs),foot:`<button class="btn" data-act="save" data-id="${type}" ${ok(fs)?'':'disabled'}>${ic('check')} Save</button>`}},
+checkin:()=>{const c=CC();st.draft.arrive??='Okay';st.draft.stype??=guessShift();st.cf=[];const hand=D.notes.find(n=>n.client===c.id);return{t:'Start shift',sub:c.name,body:`
+ ${hand?`<div class="card"><h3>Handover from ${esc(hand.by)}</h3><p style="margin:0">${esc(hand.text)}</p></div>`:''}
+ <div class="lbl">Which shift?</div>${chips('stype',SHIFTS)}
+ <div class="lbl">How is ${esc(c.first)} on arrival?</div>${chips('arrive',['Upset','Low','Okay','Good','Great'])}
+ <div class="lbl">Anything to flag?</div>${chips('flag',['Tired','Unwell','Hungry','In pain','Nothing'],true)}`,foot:`<button class="btn" data-act="startshift">${ic('check')} Start shift</button>`}},
+handover:()=>{const c=CC(),d=st.draft,s=st.ho.step,base=baseName();st.cf=null;let body='';
+ if(s===0){const L=todayLogs(c.id).filter(l=>l.by===D.me.name);
+  body=`<div class="card"><h3>Your shift, filled in for you</h3>${L.length?L.map(l=>`<div class="meta">${fmt(l.t)} · ${esc(F[l.type].l)}: ${esc(F[l.type].sum(l.d))}</div>`).join(''):'<p class="meta" style="margin:0">Nothing logged yet. The quick log tiles fill this in.</p>'}</div>
+  <div class="lbl">Overall mood</div>${chips('mood',['Low','Okay','Good','Great'])}
+  <p class="hint">Answer every item. Some are filled in from your logs, so check them.</p>
+  ${CHECKLIST.map(i=>`<div class="lbl">${esc(i.label)}</div>${chips('ck_'+i.key,i.options,false,!!i.alertWhen)}${i.detailsWhen?.includes(d['ck_'+i.key])?`<textarea data-f="ckd_${i.key}" style="min-height:70px" placeholder="What happened? Times, amounts, what you did">${esc(d['ckd_'+i.key]||'')}</textarea>`:''}`).join('')}
+  ${CHECKLIST.some(i=>isAlert(i.key,answers()[i.key]))?`<div class="warn">${ic('alert')}<span>Follow ${esc(c.first)}'s plan and tell the family now. Don't wait for this note.</span></div>`:''}`}
+ else if(s===1){body=`<p class="hint">About 30 seconds in your own language. Say your name, the date, the shift, meals, medicines, activities, any seizures and any incidents.</p>
+  <div class="lbl">Language</div>${chips('lang',LANGUAGES)}
+  <div class="card rec"><button class="btn${voice?' red':''}" data-act="voice">${ic(voice?'stop':'mic')} ${voice?'Stop recording':st.ho.audio?'Record again':'Record voice note'}</button>
+  <div class="lvl" aria-hidden="true"><span id="lvl"></span></div><p class="rtime" id="vtime" aria-live="polite"></p>
+  ${st.ho.audio&&!voice?`<audio controls src="${url(st.ho.audio)}"></audio><p class="fname">${esc(base)}.wav</p>`:''}</div>`}
+ else if(s===2){body=`<p class="hint">Write what you said in plain English, or ask a supervisor to help. Automatic translation is coming soon.</p>
+  <div class="lbl">English note</div><textarea data-f="text" style="min-height:140px" placeholder="Meals, medicines and times, activities, any seizures, how ${esc(c.first)} seemed…">${esc(d.text||'')}</textarea>
+  <p class="hint" id="wc">${words(d.text)?`${words(d.text)} words${words(d.text)<20?'. Try for at least 20.':''}`:''}</p>
+  <div class="two"><button class="btn alt" data-act="mic">${ic('mic')} Speak</button><button class="btn alt" data-act="readback">${ic('speak')} Read aloud</button></div>
+  <div class="lbl">Your words in ${esc(d.lang||'your language')} <span style="font-weight:400">(optional)</span></div><textarea data-f="orig" style="min-height:70px">${esc(d.orig||'')}</textarea>
+  <div class="lbl">Anything unclear? Don't guess <span style="font-weight:400">(optional)</span></div><input type="text" data-f="unclear" value="${esc(d.unclear||'')}" placeholder="e.g. name of a cream">
+  <button class="ck2" role="checkbox" aria-checked="${!!d.confirmed}" data-act="confirm"><span class="box">${d.confirmed?ic('check'):''}</span><span>I have read or listened to the English note and it matches what I said.</span></button>`}
+ else if(s===3){const lab=video?(video.startedAt?'Stop video':'Start recording'):st.ho.video?'Record again':'Open camera';
+  body=`<p class="hint">A short selfie video, up to 30 seconds, so the team knows who wrote the note. Say your name and the shift.</p>
+  <video class="cam" id="cam" playsinline muted ${video?'':'hidden'}></video>
+  ${st.ho.video&&!video?`<video class="clip" controls playsinline src="${url(st.ho.video)}"></video><p class="fname">${esc(base)}.${extensionFor(st.ho.video.type)}</p>`:''}
+  <button class="btn${video?.startedAt?' red':''}" data-act="vid" id="vidbtn">${ic(video?.startedAt?'stop':'cam')} ${lab}</button><p class="rtime" id="vt" aria-live="polite"></p>`}
+ else{const a=answers();body=`<div class="card"><h3>${esc(KIND[D.shiftType[c.id]||guessShift()])} · ${esc(D.me.name)}</h3><p class="meta" style="margin:0">${fmt(D.shiftStart[c.id]||'')} to ${fmt(nowHM())} · mood ${esc(String(d.mood).toLowerCase())} · spoke ${esc(d.lang)}</p></div>
+  <div class="card"><h3>Checklist</h3>${CHECKLIST.map(i=>`<div class="meta"><b>${esc(i.label)}:</b> ${esc(answerText(a[i.key]))}</div>`).join('')}</div>
+  <div class="card"><h3>English note</h3><p style="margin:0">${esc(d.text)}</p>${d.unclear?`<p class="meta" style="margin:6px 0 0"><b>Unclear:</b> ${esc(d.unclear)}</p>`:''}</div>
+  <div class="card"><h3>Files</h3><p class="fname">${esc(base)}.wav<br>${esc(base)}.${extensionFor(st.ho.video?.type)}</p></div>`}
+ return{t:`${c.first} · handover`,sub:`Step ${s+1} of 5 · ${HO[s]}`,body:`<div class="steps teal">${HO.map((_,k)=>`<span class="${k<=s?'on':''}"></span>`).join('')}</div>${body}`,
+  foot:s<4?`<div class="two">${s?'<button class="btn alt" data-act="hoprev">Back</button>':''}<button class="btn" data-act="honext" ${hoOk(s)?'':'disabled'}>Next</button></div>`:`<button class="btn" data-act="hosend">${ic('check')} Send to family and next carer</button>`}},
+wcheck:()=>{const c=CC();const r=weeklyCheck(D.notes.filter(n=>n.client===c.id&&n.date),st.day,{expected:c.expect||{},minWords:20,client:c.first});st.wc=r;
+ const fix=r.issues.filter(i=>i.level==='fix'),chk=r.issues.filter(i=>i.level==='check');const byW=new Map();
+ r.issues.filter(i=>i.worker).forEach(i=>{if(!byW.has(i.worker))byW.set(i.worker,new Set());byW.get(i.worker).add(i.feedback)});
+ return{t:'Weekly check',sub:`${c.first} · ${shortDay(r.monday)} to ${shortDay(r.sunday)}`,body:`
+ <div class="stats"><div><b>${r.summary.notes}</b><span>notes</span></div><div class="${r.summary.fix?'bad':''}"><b>${r.summary.fix}</b><span>to fix</span></div><div class="${r.summary.check?'meh':''}"><b>${r.summary.check}</b><span>to check</span></div></div>
+ ${!r.issues.length?`<p class="info">${r.notes.length?'All notes look complete this week.':'No shift notes this week yet.'}</p>`:''}
+ ${fix.length?`<div class="card"><h3>Must fix</h3><ul class="issues">${fix.map(i=>`<li>${esc(niceDates(i.message))}</li>`).join('')}</ul></div>`:''}
+ ${chk.length?`<div class="card"><h3>Please check</h3><ul class="issues">${chk.map(i=>`<li>${esc(niceDates(i.message))}</li>`).join('')}</ul></div>`:''}
+ ${byW.size?`<div class="card"><h3>Feedback for workers</h3>${[...byW].map(([w,fb])=>`<div class="fb"><b>${esc(w)}</b><ul>${[...fb].map(f=>`<li>${esc(f)}</li>`).join('')}</ul><button class="btn alt sm" data-act="copy" data-id="${esc(`Hi ${w}, thanks for your notes this week. ${[...fb].join(' ')}`)}">Copy message</button></div>`).join('')}</div>`:''}
+ <p class="hint">Change the week on the Week tab. The PDF opens your phone's print screen: choose Save as PDF.</p>`,
+ foot:`<div class="two"><button class="btn" data-act="wpdf">${ic('file')} Weekly PDF</button><button class="btn alt" data-act="wcsv">${ic('down')} Sheet</button></div>`}},
+'c-log':()=>{const c=CC(),day=st.day;const types=['All',...TILES.filter(k=>k!=='note').map(k=>F[k].l)];
+ const L=D.logs.filter(l=>l.c===c.id&&l.day===day&&(st.filter==='All'||F[l.type].l===st.filter)).sort((a,b)=>b.t.localeCompare(a.t));
+ const ns=D.notes.filter(n=>n.client===c.id&&n.day===day),is=D.incidents.filter(i=>i.client===c.id&&i.day===day);
+ const wk=weekOf(day);
+ return{t:`${c.first}'s week`,sub:'Every carer, every shift',menu:st.role==='carer',body:`
+ <div class="wk"><button class="ib" data-act="wk" data-id="-7" aria-label="Last week">${ic('back')}</button>${wk.map(d=>{const has=D.logs.some(l=>l.c===c.id&&l.day===d)||D.notes.some(n=>n.client===c.id&&n.day===d);const inc=D.incidents.some(x=>x.client===c.id&&x.day===d);
+  return`<button class="dy${d===TODAY?' today':''}" data-act="day" data-id="${d}" aria-pressed="${d===day}" ${d>TODAY?'disabled':''} aria-label="${dayName(d,1)}">${dayName(d).slice(0,3)}<b>${+d.slice(8)}</b><i class="${inc?'red':has?'':'no'}"></i></button>`}).join('')}<button class="ib" data-act="wk" data-id="7" aria-label="Next week" ${wk[6]>=TODAY?'disabled':''}>${ic('next')}</button></div>
+ <button class="row" data-go="wcheck">${ic('check')}<span class="grow"><b>Weekly check and PDF</b><i>Missing, short or overlapping notes</i></span>${ic('next')}</button>
+ <div class="sec"><h3>${day===TODAY?'Today, ':''}${dayName(day,1)}</h3>${day!==TODAY?`<button class="tl" data-act="day" data-id="${TODAY}">Back to today</button>`:''}</div>
+ ${ns.length||is.length?'':`<p class="hint">No handover notes this day yet.</p>`}
+ ${ns.map(noteCard).join('')}${is.map(incCard).join('')}
+ <div class="sec"><h3>Day summary</h3></div>${sumCard(c.id,day)}
+ <div class="sec"><h3>Everything logged</h3><span class="meta">${L.length} entr${L.length===1?'y':'ies'}</span></div>
+ <div class="fchips" role="group">${types.map(t=>`<button class="chip" data-act="filter" data-id="${esc(t)}" aria-pressed="${st.filter===t}">${esc(t)}</button>`).join('')}</div>
+ <div class="card">${L.map(logRow).join('')||'<p class="empty">Nothing logged.</p>'}</div>`}},
+cnotes:()=>({t:'Shift notes',sub:CC().name,body:(D.notes.filter(n=>n.client===st.client).map(noteCard).join('')||'<p class="empty">No notes yet.</p>')+'<p class="small mute">Every carer on the team can read these.</p>'}),
+'c-plan':()=>planRead(true),
+'c-plan-read':()=>planRead(false),
+'c-incidents':()=>{const L=D.incidents.filter(i=>i.client===st.client);return{t:'Incidents',sub:CC().name,menu:1,body:L.map(incCard).join('')||'<p class="empty">No incidents.</p>',foot:`<button class="btn red" data-act="incstart">${ic('alert')} Report incident</button>`}},
+inc:id=>{const i=D.incidents.find(x=>x.id===id),fam=st.role==='family';return{t:'Incident',sub:C(i.client).name+' · '+i.when,body:`<div class="warn">${ic('alert')} ${esc(i.kind)} · Hurt: ${esc(i.hurt)} · ${esc(i.status)}</div>
+ <div class="card"><h3>What happened</h3><p style="margin:0">${esc(i.what)}</p><p class="meta" style="margin:6px 0 0">Where: ${esc(i.where||'')}${i.wit&&arr(i.wit).length?' · Seen by: '+esc(arr(i.wit).join(', ')):''}</p></div>
+ ${arr(i.body).length?`<div class="card"><h3>Injury</h3><p style="margin:0">${esc(arr(i.body).join(', '))}</p></div>`:''}
+ <div class="card"><h3>What was done</h3><p style="margin:0">${esc(i.action)}</p></div>
+ <p class="meta">Reported by ${esc(i.by)}. Family and managers were alerted at the same time.${i.closedBy?` Closed by ${esc(i.closedBy)}.`:''}</p>`,
+ foot:fam&&i.status==='Open'?`<button class="btn" data-act="closeinc" data-id="${id}">${ic('check')} Mark as handled</button>`:''}},
+incform:()=>{const s=st.inc.step,stp=INC[s];st.cf=stp.f;const d=st.draft;
+ const body=s<5?fields(stp.f,true):`<div class="card"><p style="margin:0"><b>${esc(d.kind)}</b> · ${fmt(d.t)} · ${esc(d.where)}</p><p style="margin:6px 0 0">${esc(d.what)}</p><p class="meta" style="margin:6px 0 0">Hurt: ${esc(d.hurt)}${arr(d.body).length?' ('+esc(arr(d.body).join(', '))+')':''}<br>Done: ${esc(arr(d.act).join(', '))}${d.more?'. '+esc(d.more):''}</p></div><p class="small">Sending alerts <b>Anita (family)</b> and <b>managers</b> at the same time. No review step.</p>`;
+ return{t:'Report incident',sub:`Step ${s+1} of 6 · ${CC().name}`,body:`<div class="steps">${INC.map((_,k)=>`<span class="${k<=s?'on':''}"></span>`).join('')}</div><h3 style="margin:4px 0 0;font-size:1.15em">${stp.h}</h3>${body}<p class="small mute">Saved as you go.</p>`,
+ foot:s<5?`<div class="two">${s?'<button class="btn alt red" data-act="incprev">Back</button>':''}<button class="btn red" data-act="incnext" ${ok(stp.f)?'':'disabled'}>Next</button></div>`:`<button class="btn red" data-act="incsend">${ic('alert')} Send incident</button>`}},
+'c-week':()=>({t:'My week',sub:`${D.me.name} · CCDAS`,body:D.week.map(w=>`<button class="row${w[1]===st.client?' cur':''}" data-act="pick" data-id="${w[1]}"><span class="av">${C(w[1]).ini}</span><span class="grow"><b>${dayName(w[0],1)}</b><i>${C(w[1]).name} · ${w[2]}</i></span>${ic('next')}</button>`).join('')+'<p class="small mute">Rostering comes in a later version. This shows your shifts only.</p>'}),
+/* family */
+'f-updates':()=>{const items=[...D.notes.filter(n=>n.client==='sam').map(n=>({d:n.day,o:n.ord||0,h:noteCard(n)})),...D.incidents.filter(i=>i.client==='sam').map(i=>({d:i.day,o:i.ord||0,h:incCard(i)}))].sort((a,b)=>b.d.localeCompare(a.d)||b.o-a.o);
+ const open=D.incidents.filter(i=>i.client==='sam'&&i.status==='Open').length;
+ return{t:'Updates for Sam',sub:open?`${open} open incident${open>1?'s':''}`:'Newest first',body:`<div class="sec"><h3>Sam's day so far</h3><button class="tl" data-go="c-log">Full log</button></div>${sumCard('sam')}<div class="sec"><h3>Notes and incidents</h3></div>`+items.map(x=>x.h).join(''),foot:`<button class="btn alt" data-go="export">${ic('file')} Export PDF</button>`}},
+note:id=>{const n=D.notes.find(x=>x.id===id),fam=st.role==='family';return{t:n.kind,sub:n.when+' · '+C(n.client).name,body:`<div class="card"><p style="margin:0 0 8px">${esc(n.text)}</p><p class="meta" style="margin:0">Mood: <b>${esc(n.mood)}</b>${n.language?` · spoke ${esc(n.language)}`:''}${n.confirmed?' · read back and confirmed':''}</p>${n.sum&&n.sum.length?`<hr style="border:0;border-top:1px solid var(--line)">${n.sum.map(x=>`<div class="meta">${esc(x)}</div>`).join('')}`:''}</div>
+ ${n.checklist?`<div class="card"><h3>Checklist</h3>${CHECKLIST.map(i=>`<div class="meta"><b>${esc(i.label)}:</b> ${esc(answerText(n.checklist[i.key])||'not answered')}</div>`).join('')}</div>`:''}
+ ${n.unclear?`<div class="warn">${ic('alert')}<span>Unclear: ${esc(n.unclear)}</span></div>`:''}
+ ${n.originalText?`<div class="card"><h3>Original words (${esc(n.language)})</h3><p style="margin:0">${esc(n.originalText)}</p></div>`:''}
+ ${n.audioFile?`<div class="card media" data-media="${esc(n.id)}"><h3>Voice note and ID video</h3><p class="fname">${esc(n.audioFile)}<br>${esc(n.videoFile||'')}</p><div class="mbox">${n.media?'<p class="meta">Loading…</p>':'<p class="meta">Sample note: no real recording.</p>'}</div></div>`:''}
+ ${n.photos?`<div class="photos">${Array.from({length:n.photos},()=>`<div class="photo">${ic('cam')}</div>`).join('')}</div>`:''}
+ <p class="meta">From ${esc(n.by)} (carer)</p>${n.replies.map(r=>`<div class="reply"><b>${esc(r.by)}:</b> ${esc(r.text)}</div>`).join('')}
+ ${fam?`<div class="lbl">Reply to ${esc(n.by)}</div><textarea data-f="reply" style="min-height:70px" placeholder="Say thanks or ask a question…"></textarea>`:''}`,
+ foot:fam?`<div class="two"><button class="btn alt" data-act="thanks" data-id="${id}" ${n.thanks?'disabled':''}>${ic('heart')} ${n.thanks?'Thanked':'Thanks'}</button><button class="btn" data-act="reply" data-id="${id}">Reply</button></div>`:''}},
+'f-plan':()=>{const ps=D.plan.filter(p=>p.client==='sam');const cats=[...new Set(ps.map(p=>p.cat))];return{t:"Sam's care plan",sub:'Carers are alerted when you change it',body:cats.map(c=>`<div class="sec"><h3>${esc(c)}</h3></div>`+ps.filter(p=>p.cat===c).map(p=>`<button class="note" data-go="pedit:${p.id}"><b>${esc(p.title)}</b><p>${esc(p.body)}</p><span class="ver">Changed by ${esc(p.by)}, ${esc(p.date)}${p.old.length?` · ${p.old.length} old version${p.old.length>1?'s':''}`:''}</span></button>`).join('')).join(''),foot:`<button class="btn" data-go="pedit:new">${ic('plus')} Add instruction</button>`}},
+pedit:id=>{const p=D.plan.find(x=>x.id===id)||{title:'',body:'',cat:'',old:[]};if(st.draft._p!==id){st.draft={_p:id,ptitle:p.title,pbody:p.body,cat:p.cat||'Routines'}}st.cf=[];return{t:id==='new'?'New instruction':'Edit instruction',body:`<div class="lbl">Section</div>${chips('cat',['Medicines','Seizures','Eating and drinking','Toilet','Calming','Routines','Recipes'])}
+ <div class="lbl">Title</div><input type="text" data-f="ptitle" value="${esc(st.draft.ptitle)}" placeholder="e.g. Bedtime routine">
+ <div class="lbl">Instruction</div><textarea data-f="pbody" placeholder="Plain words, like you'd tell a new carer.">${esc(st.draft.pbody)}</textarea>
+ ${p.old.length?`<div class="lbl">Old versions (kept forever)</div>${p.old.slice().reverse().map(o=>`<div class="card"><del>${esc(o.body)}</del><div class="ver">${esc(o.by)}, ${esc(o.date)}</div></div>`).join('')}`:''}
+ <p class="small mute">Saving alerts every carer on Sam's team.</p>`,foot:`<button class="btn" data-act="psave" data-id="${id}">${ic('check')} Save and alert carers</button>`}},
+'f-progress':()=>{const w=[['Mood',[['Great',2],['Good',5],['Okay',3],['Low',1]],'shifts'],['Water each day',[['1.5 L+',9],['1 to 1.5 L',14],['Under 1 L',5]],'days'],['Sleep',[['Good',18],['Okay',8],['Restless',2]],'nights'],['Bowel (Bristol type)',[['Type 3 to 4',16],['Type 1 to 2',3],['Type 5 to 7',2]],'times']];
+ return{t:'Progress',sub:'Last 4 weeks · Sam',body:`<div class="card"><h3>Seizures</h3><p style="margin:0"><b>2</b> this month, down from <b>4</b> last month. Longest 1 min 40.</p></div>`+w.map(([h,r,u])=>{const mx=Math.max(...r.map(x=>x[1]));return`<div class="card"><h3>${h}</h3><div class="bars">${r.map(([l,v])=>`<div class="bar"><span>${l}</span><div><span style="width:${v/mx*100}%"></span></div><em>${v}</em></div>`).join('')}</div><p class="small mute" style="margin:8px 0 0">Number of ${u}</p></div>`}).join('')+
+ `<div class="card"><h3>NDIS goals</h3><p style="margin:0">Swim 10 m on his own: <b>did it twice</b><br>Make a sandwich: some progress<br>Ask for help with words: tried 6 times</p></div><p class="small mute">Sample numbers.</p>`}},
+export:()=>{st.draft.from??=addD(TODAY,-30);st.draft.to??=TODAY;st.draft.inc??=['Shift notes','Incidents','Daily charts','Photos'];st.cf=[];
+ const n=D.notes.filter(x=>x.client==='sam'&&x.day>=st.draft.from&&x.day<=st.draft.to).length,i=D.incidents.filter(x=>x.client==='sam'&&x.day>=st.draft.from&&x.day<=st.draft.to).length;
+ return{t:'Export notes',sub:'For NDIS reviews',body:`<div class="two"><div><div class="lbl">From</div><input type="date" data-f="from" value="${esc(st.draft.from)}"></div><div><div class="lbl">To</div><input type="date" data-f="to" value="${esc(st.draft.to)}"></div></div>
+ <div class="lbl">Include</div>${chips('inc',['Shift notes','Incidents','Daily charts','Seizure log','Photos'],true)}<p><b>${n} notes, ${i} incident${i===1?'':'s'}</b></p>`,foot:`<button class="btn" data-go="pdf">${ic('file')} Make PDF</button>`}},
+pdf:()=>{const inc=arr(st.draft.inc),f=st.draft.from,t=st.draft.to;const ns=inc.includes('Shift notes')?D.notes.filter(x=>x.client==='sam'&&x.day>=f&&x.day<=t):[];const is=inc.includes('Incidents')?D.incidents.filter(x=>x.client==='sam'&&x.day>=f&&x.day<=t):[];
+ const sz=inc.includes('Seizure log')?D.logs.filter(l=>l.c==='sam'&&l.type==='seizure'&&l.day>=f&&l.day<=t):[];
+ return{t:'PDF preview',sub:'Save PDF opens the print screen',body:`<div class="paper"><h4>Sam M. · care notes</h4><div>${esc(f)} to ${esc(t)} · CareNotes by CCDAS</div><hr>
+ ${ns.map(n=>`<div class="pi"><b>${esc(n.when)} · ${esc(n.kind)}</b> (${esc(n.by)})<br>${esc(n.text)}</div>`).join('')}
+ ${is.map(x=>`<div class="pi inc"><b>Incident · ${esc(x.when)} · ${esc(x.kind)}</b><br>${esc(x.what)}<br><i>${esc(x.action)}</i></div>`).join('')}
+ ${sz.length?'<hr><b>Seizure log</b>'+sz.map(l=>`<div>${esc(l.day)} ${fmt(l.t)}: ${esc(F.seizure.sum(l.d))}</div>`).join(''):''}
+ ${inc.includes('Daily charts')?'<hr><b>Daily charts:</b> water, food, sleep, toilet and mood tables for each day':''}${!ns.length&&!is.length?'<p>No notes in these dates.</p>':''}<hr><div style="color:#55625d">Made ${new Date().toLocaleDateString('en-AU',{timeZone:'Australia/Sydney'})}</div></div>`,
+ foot:`<button class="btn" data-act="pdfdone">${ic('check')} Save PDF</button>`}},
+me:()=>{const fam=st.role==='family';st.draft.melang??=D.me.lang;return{t:'Me',sub:fam?"Anita · Sam's mum · manager rights":`${D.me.name} · Carer, CCDAS`,body:`
+ ${fam?'':`<div class="card"><h3>About you</h3><div class="lbl">Your first name</div><input type="text" data-f="mename" value="${esc(st.draft.mename??D.me.name)}" autocomplete="given-name">
+ <div class="lbl">Language you speak your notes in</div>${chips('melang',LANGUAGES)}<button class="btn sm" style="margin-top:10px" data-act="mesave">${ic('check')} Save</button></div>`}
+ <div class="card">
+ <div class="switch"><span>Larger text</span><button class="tg" role="switch" aria-checked="${st.fs>17}" data-act="fs" aria-label="Larger text"></button></div>
+ <div class="switch"><span>Dark mode</span><button class="tg" role="switch" aria-checked="${st.dark}" data-act="dark" aria-label="Dark mode"></button></div></div>
+ ${fam?`<button class="row" data-go="export">${ic('file')}<span class="grow"><b>Export PDF</b><i>For NDIS reviews</i></span>${ic('next')}</button>
+ <button class="row" data-go="f-incidents">${ic('alert')}<span class="grow"><b>All incidents</b><i>Open and closed</i></span>${ic('next')}</button>
+ <button class="row" data-go="provider">${ic('users')}<span class="grow"><b>Team and settings</b><i>Manager rights</i></span>${ic('next')}</button>`:''}
+ <div class="card"><h3>Install on your phone</h3><p class="meta" style="margin:0">iPhone: Safari, Share, Add to Home Screen.<br>Android: Chrome, menu, Install app.</p></div>
+ <p class="small mute">Everything is saved on this phone only for now. People and notes in the sample are made up.</p>
+ <button class="btn alt red" data-act="reset">${st.resetArm?'Tap again to delete everything':'Delete all data on this phone'}</button>
+ <p class="small mute" style="text-align:center">CareNotes by CCDAS · version 0.2.0</p>`}},
+'f-incidents':()=>({t:'All incidents',sub:'Sam',body:D.incidents.filter(i=>i.client==='sam').map(incCard).join('')}),
+provider:()=>({t:'Team and settings',sub:'Manager rights',body:`<div class="lbl">Sam's team</div>${D.team.map(m=>`<div class="row"><span class="av">${m.n.slice(0,2).toUpperCase()}</span><span class="grow"><b>${m.n}</b><i>${m.r}</i></span></div>`).join('')}
+ <div class="card"><div class="switch"><span>Incident reminders<br><span class="small mute">24 hour and 5 day, for registered providers</span></span><button class="tg" role="switch" aria-checked="${D.remind}" data-act="remind" aria-label="Incident reminders"></button></div></div>
+ <p class="small mute">Manager rights need an extra login code.</p>`,foot:`<button class="btn alt">${ic('plus')} Invite someone</button>`})
+};
+function tileStat(c,k){const L=todayLogs(c).filter(l=>l.type===k);const s=summary(c);
+ if(k==='water')return`${(s.w/1000).toFixed(2).replace(/0$/,'')} L`;if(k==='meds')return`${s.med} of ${s.due}`;if(k==='seizure')return s.sz?`${s.sz} today`:'Start timer';
+ if(k==='toilet'&&s.bw)return s.bw.day===TODAY?'BO today':'Last '+s.bw.day.slice(8)+'/'+s.bw.day.slice(5,7);
+ return L.length?`${L.length} today`:'&nbsp;'}
+function planRead(isTab){const c=CC();const ps=D.plan.filter(p=>p.client===c.id);const cats=[...new Set(ps.map(p=>p.cat))];D.carerAlerts.forEach(a=>{if(a.client===c.id)a.read=true});
+ const meds=D.meds[c.id];
+ return{t:`${c.first}'s care plan`,sub:'Read only for carers',menu:isTab,body:`<div class="pills">${c.flags.map(f=>`<span class="tag sand">${esc(f)}</span>`).join('')}</div>`+cats.map(k=>`<div class="sec"><h3>${esc(k)}</h3></div>`+ps.filter(p=>p.cat===k).map(p=>`<div class="card"><h3>${esc(p.title)}</h3><p style="margin:0 0 6px">${esc(p.body)}</p><span class="ver">Changed by ${esc(p.by)}, ${esc(p.date)}${p.fresh?' <span class="tag">New change</span>':''}</span></div>`).join('')).join('')+
+ `<div class="sec"><h3>Medicine list</h3></div>${meds.map(m=>`<div class="row">${ic('pill')}<span class="grow"><b>${esc(m.name)}</b><i>${esc(m.dose)} · ${esc(m.when)}</i></span>${m.prn?'<span class="tag sand">If needed</span>':''}</div>`).join('')}`}}
+function medsScreen(){const c=CC();st.cf=[];const ms=D.meds[c.id];const L=todayLogs(c.id).filter(l=>l.type==='meds');
+ return{t:'Medicine',sub:c.name,body:`<p class="hint">Check the right person, medicine, dose, time and way before you give it.</p>`+ms.map(m=>{const g=L.filter(l=>l.d.med===m.name);const k='m_'+m.id;return`<div class="medrow"><div><b>${esc(m.name)}</b><span class="meta">${esc(m.dose)} · ${esc(m.when)}</span>${g.map(l=>`<div class="meta" style="color:var(--teal)">${esc(l.d.st)} ${fmt(l.t)} by ${esc(l.by)}</div>`).join('')}</div>${chips(k,m.prn?['Given','Not needed']:['Given','Refused','Missed','Held'])}${m.prn&&st.draft[k]==='Given'?`<input type="text" data-f="why_${m.id}" value="${esc(st.draft['why_'+m.id]||'')}" placeholder="Why was it needed?">`:''}</div>`}).join('')+`<div class="lbl">Time</div><input type="time" data-f="t" value="${esc(st.draft.t)}">`,
+ foot:`<button class="btn" data-act="savemeds" ${ms.some(m=>st.draft['m_'+m.id])?'':'disabled'}>${ic('check')} Save</button>`}}
+function szScreen(){const c=CC(),z=st.sz;st.cf=[];let top;
+ if(!z)top=`<div class="timer"><p style="margin:0 0 10px"><b>Seizure happening now?</b><br>Start the timer, then keep ${esc(c.first)} safe.</p><button class="btn red" data-act="szstart">${ic('clock')} Start timer</button></div><div class="lbl">Already over? How long was it?</div>${chips('dur',['Under 1 min','1 to 2 min','2 to 5 min','Over 5 min'],false,true)}`;
+ else if(z.run)top=`<div class="timer"><div class="big" id="szt">0:00</div><p id="szw" style="margin:10px 0 0">Keep them safe, on their side. Nothing in the mouth.</p></div><button class="btn red" data-act="szstop">Seizure stopped</button>`;
+ else top=`<div class="timer"><div class="big">${esc(st.draft.dur)}</div><p style="margin:6px 0 0">Seizure length</p></div>`;
+ const plan=D.plan.find(p=>p.client===c.id&&p.cat==='Seizures');
+ return{t:'Seizure',sub:c.name,body:top+(plan?`<div class="card"><h3>${esc(c.first)}'s seizure plan</h3><p style="margin:0">${esc(plan.body)}</p></div>`:'')+((z&&!z.run)||st.draft.dur?fields(SZF,true):''),
+ foot:(z&&!z.run)||st.draft.dur?`<button class="btn red" data-act="szsave">${ic('check')} Save seizure</button>`:''}}
+
+/* ---------- render ---------- */
+let tick=null;
+function render(){
+ if(!st.role){app.innerHTML=`<div class="welcome"><div class="mark">C</div><h1>CareNotes</h1><p class="mute" style="margin:0">by CCDAS</p><p>Who are you today?</p>
+ <button class="btn" data-role-pick="carer">${ic('users')} I'm a carer (${esc(D.me.name)})</button><button class="btn alt" data-role-pick="family">${ic('heart')} I'm family (Anita)</button>
+ <p class="small mute">Sample people and notes are made up. Switch any time at the top.</p></div>`;persist();return}
+ const [k,arg]=cur().split(':');const s=S[k](arg);const isTab=st.stack.length===1;
+ const badge=t=>t==='c-today'&&D.carerAlerts.some(a=>!a.seen)?`<span class="badge tbadge">${D.carerAlerts.filter(a=>!a.seen).length}</span>`:t==='f-updates'&&D.familyUnseen?`<span class="badge">${D.familyUnseen}</span>`:'';
+ const lead=!isTab?`<button class="ib" data-act="back" aria-label="Back">${ic('back')}</button>`:(st.role==='carer'?`<button class="ib" data-act="menu" aria-label="Clients and menu">${ic('menu')}</button>`:'');
+ app.innerHTML=`<div class="push" role="status"><span class="logo">C</span><span><b></b><br><span class="small mute">CareNotes · now</span></span></div>
+ <div class="hd">${lead}<h2>${esc(s.t)}${s.sub?`<small>${esc(s.sub)}</small>`:''}</h2>${s.right||''}</div>
+ <div class="body">${s.body}</div>${s.foot?`<div class="foot">${s.foot}</div>`:''}
+ ${isTab?`<nav class="tabs" aria-label="Main">${TABS[st.role].map(([t,l,i])=>`<button data-tab="${t}" ${st.tab===t?'aria-current="page"':''}>${ic(i)}${l}${badge(t)}</button>`).join('')}</nav>`:''}
+ ${st.menu?drawer():''}<div class="toast" role="status"></div>`;
+ const run=k==='form'&&arg==='seizure'&&st.sz&&st.sz.run;
+ if(run&&!tick){tick=setInterval(updT,250)}if(!run&&tick){clearInterval(tick);tick=null}if(run)updT();
+ persist();hydrate();
+}
+function updT(){const e=document.getElementById('szt');if(!e||!st.sz)return;const sec=Math.floor((Date.now()-st.sz.start)/1000);e.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+ const w=document.getElementById('szw');if(sec>=300&&w&&!w.dataset.on){w.dataset.on=1;w.innerHTML='<b>Over 5 minutes.</b> Give midazolam as per the plan and call 000 now.'}}
+function drawer(){return`<div class="scrim" data-act="menu"></div><nav class="drawer" aria-label="Clients and menu"><div class="dh"><b>CareNotes</b><button class="ib" data-act="menu" aria-label="Close menu">${ic('x')}</button></div>
+ <div class="dl"><div class="lbl">Your clients</div>${D.clients.map(c=>`<button class="row${c.id===st.client?' cur':''}" data-act="pick" data-id="${c.id}"><span class="av">${c.ini}</span><span class="grow"><b>${esc(c.name)}</b><i>${D.shift[c.id]==='on'?'On shift now':esc(c.shift)}</i></span></button>`).join('')}
+ <div class="lbl">More</div><button class="row" data-act="mgo" data-id="c-week">${ic('cal')}<span class="grow"><b>My week</b><i>Your shifts</i></span></button>
+ <button class="row" data-act="mgo" data-id="me">${ic('user')}<span class="grow"><b>Me and settings</b><i>Text size, dark mode</i></span></button></div></nav>`}
+
+/* ---------- actions ---------- */
+let ord=1;
+function addLog(type,d,t){D.logs.push({c:st.client,type,t:t||nowHM(),day:TODAY,by:D.me.name,d});const sch=D.sched[st.client],dn=D.done[st.client]||(D.done[st.client]=[]);const k=sch.findIndex((s,i)=>s[2]===type&&!dn.includes(i));if(k>=0)dn.push(k)}
+const A={
+back,
+menu:()=>{st.menu=!st.menu;render()},
+pick:id=>{st.client=id;st.day=TODAY;st.menu=false;st.filter='All';tab('c-today');toast(`Now viewing ${C(id).first}`)},
+mgo:id=>{st.menu=false;go(id)},
+form:t=>openForm(t),
+sched:k=>{const s=D.sched[st.client][k];if(s[2]){openForm(s[2]);}else A.tick(k)},
+tick:k=>{k=+k;const dn=D.done[st.client]||(D.done[st.client]=[]);const i=dn.indexOf(k);if(i>=0)dn.splice(i,1);else dn.push(k);const y=app.querySelector('.body').scrollTop;render();app.querySelector('.body').scrollTop=y},
+filter:f=>{st.filter=f;const y=app.querySelector('.body').scrollTop;render();app.querySelector('.body').scrollTop=y},
+day:d=>{st.day=d;st.filter='All';render()},
+pastday:d=>{st.day=d;st.filter='All';tab('c-log')},
+wk:n=>{let d=addD(st.day,+n);if(d>TODAY)d=TODAY;st.day=d;render()},
+save:type=>{saveFields();if(!ok(F[type].f))return;const d={...st.draft};const t=d.t;delete d.t;addLog(type,d,t);st.draft={};back();toast(`${F[type].l} logged`)},
+savemeds:()=>{saveFields();D.meds[st.client].forEach(m=>{const v=st.draft['m_'+m.id];if(v&&v!=='Not needed')addLog('meds',{med:m.name,dose:m.dose,st:v,why:st.draft['why_'+m.id]||''},st.draft.t)});st.draft={};back();toast('Medicine logged')},
+szstart:()=>{st.sz={start:Date.now(),run:true};delete st.draft.dur;render()},
+szstop:()=>{const sec=Math.floor((Date.now()-st.sz.start)/1000);st.sz.run=false;st.draft.dur=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');st.draft.secs=sec;render()},
+szsave:()=>{saveFields();const d={dur:st.draft.dur,type:st.draft.type,seen:st.draft.seen,rescue:st.draft.rescue,after:st.draft.after,note:st.draft.note};const long=(st.draft.secs||0)>=300||d.dur==='Over 5 min';
+ addLog('seizure',d,st.draft.t);const serious=long||(d.rescue&&d.rescue!=='No')||arr(d.after).includes('Injured');st.sz=null;st.draft={};back();
+ if(serious){A.incstart();st.draft.kind='Seizure';render();toast('Serious seizure: please also report it')}else toast('Seizure logged')},
+startshift:()=>{const c=st.client;D.shiftType[c]=st.draft.stype||guessShift();D.shift[c]='on';D.shiftStart[c]=nowHM();if(st.draft.arrive)addLog('mood',{mood:st.draft.arrive,beh:arr(st.draft.flag)});const dn=D.done[c]||(D.done[c]=[]);if(!dn.includes(0))dn.push(0);st.draft={};st.stack=[st.tab];render();toast('Shift started. Have a good one.')},
+mic:()=>{const t=app.querySelector('[data-f=text],[data-f=what]');const R=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!R){toast("Tap the mic on your phone's keyboard to speak");t?.focus();return}if(dict){dict.stop();return}
+ dict=new R();dict.lang='en-AU';dict.interimResults=false;dict.onresult=e=>{const s=[...e.results].map(r=>r[0].transcript).join(' ');if(!t)return;t.value=(t.value?t.value+' ':'')+s;t.dispatchEvent(new Event('input',{bubbles:true}))};
+ dict.onend=()=>{dict=null};try{dict.start();toast('Listening… tap Speak again to stop')}catch{dict=null}},
+endstart:()=>{stopMedia();st.draft={lang:D.me.lang,...prefill(st.client)};st.ho={step:0,audio:null,video:null};go('handover')},
+hoprev:()=>{saveFields();stopMedia();st.ho.step--;render();app.querySelector('.body').scrollTo(0,0)},
+honext:()=>{saveFields();if(!hoOk())return;stopMedia();st.ho.step++;render();app.querySelector('.body').scrollTo(0,0)},
+voice:async()=>{if(voice){clearInterval(recT);const r=voice;voice=null;st.ho.audio=await r.stop();render();return}
+ try{voice=new VoiceRecorder();await voice.start()}catch{voice=null;toast('Please allow the microphone, then try again');return}
+ render();recT=setInterval(()=>{if(!voice)return;const s=voice.elapsed();const e=document.getElementById('vtime');if(e)e.textContent=`Recording ${mmss(s)}${s>=30?' · you can stop now':''}`;
+  const l=document.getElementById('lvl');if(l)l.style.width=Math.round(voice.level()*100)+'%';if(s>=MAX_SECONDS)A.voice()},200)},
+vid:async()=>{if(video?.startedAt){clearInterval(recT);const r=video;video=null;st.ho.video=await r.stop();render();return}
+ if(video){video.start();render();const cam=document.getElementById('cam');if(cam){cam.srcObject=video.stream;cam.muted=true;cam.play().catch(()=>{})}
+  recT=setInterval(()=>{if(!video)return;const s=video.elapsed();const e=document.getElementById('vt');if(e)e.textContent=`Recording ${mmss(s)}`;if(s>=30)A.vid()},250);return}
+ try{video=new VideoRecorder();render();await video.preview(document.getElementById('cam'))}catch{video?.release();video=null;render();toast('Please allow the camera, then try again');return}},
+readback:()=>{saveFields();const s=window.speechSynthesis;if(!s){toast('Read aloud is not available on this phone');return}s.cancel();const u=new SpeechSynthesisUtterance(st.draft.text||'The English note is empty.');u.lang='en-AU';u.rate=.9;s.speak(u)},
+confirm:()=>{saveFields();st.draft.confirmed=!st.draft.confirmed;const y=app.querySelector('.body').scrollTop;render();app.querySelector('.body').scrollTop=y},
+hosend:async()=>{const d=st.draft,c=st.client,type=D.shiftType[c]||guessShift(),base=baseName(),id='n'+Date.now();
+ try{await db.putNote({id,audioBlob:st.ho.audio,videoBlob:st.ho.video})}catch{toast('Could not save the recordings on this phone');return}
+ const sum=todayLogs(c).filter(l=>l.by===D.me.name).map(l=>`${fmt(l.t)} · ${F[l.type].l}: ${F[l.type].sum(l.d)}`);const text=String(d.text).trim();
+ D.notes.unshift({id,client:c,by:D.me.name,when:nowStr(),day:TODAY,ord:ord++,kind:KIND[type],mood:d.mood,text,sum,photos:0,replies:[],thanks:false,media:true,
+  date:TODAY,shift:type,start:D.shiftStart[c]||'',end:nowHM(),worker:D.me.name,language:d.lang||D.me.lang,checklist:answers(),englishNote:text,originalText:String(d.orig||'').trim(),unclear:String(d.unclear||'').trim(),confirmed:true,
+  audioFile:`${base}.wav`,videoFile:`${base}.${extensionFor(st.ho.video.type)}`});
+ D.shift[c]='done';const dn=D.done[c]||(D.done[c]=[]);const e=D.sched[c].findIndex(s=>s[2]==='end');if(e>=0&&!dn.includes(e))dn.push(e);if(c==='sam')D.familyUnseen++;
+ st.draft={};st.ho=null;st.stack=[st.tab];render();toast('Sent. Family and next carer can read it.')},
+dlwav:async id=>{const n=D.notes.find(x=>x.id===id),m=await db.getNote(id);if(m?.audioBlob)download(m.audioBlob,n.audioFile)},
+dlvid:async id=>{const n=D.notes.find(x=>x.id===id),m=await db.getNote(id);if(m?.videoBlob)download(m.videoBlob,n.videoFile)},
+dltxt:id=>{const n=D.notes.find(x=>x.id===id);download(new Blob([noteText(n)],{type:'text/plain'}),(n.audioFile||'note.wav').replace(/\.wav$/,'.txt'))},
+copy:async t=>{try{await navigator.clipboard.writeText(t);toast('Message copied')}catch{toast('Could not copy on this phone')}},
+wcsv:()=>{const r=st.wc;const rows=r.notes.map(n=>({...n,...Object.fromEntries(CHECKLIST.map(i=>[i.key,answerText(n.checklist?.[i.key])])),savedAt:n.when}));download(new Blob([toCsv(rows)],{type:'text/csv'}),`${CC().first}_week_${r.monday}.csv`)},
+wpdf:()=>{const r=st.wc,c=CC();const made=new Date().toLocaleString('en-AU',{timeZone:'Australia/Sydney',dateStyle:'medium',timeStyle:'short'});
+ printHtml(`<h1>${esc(c.name)}: shift notes, week of ${shortDay(r.monday)}</h1><p>${shortDay(r.monday)} to ${shortDay(r.sunday)} · ${r.summary.notes} notes · made ${esc(made)} (Sydney time)</p>
+ ${r.issues.length?`<h2>Gaps and checks</h2><ul>${r.issues.map(i=>`<li>${esc(niceDates(i.message))}</li>`).join('')}</ul>`:'<p>No gaps found.</p>'}
+ ${r.notes.map(n=>`<article><h2>${dayName(n.date,1)} · ${esc(n.shift)} · ${esc(n.worker)}</h2><p class="meta">${fmt(n.start)} to ${fmt(n.end)} · spoke ${esc(n.language)} · confirmed: ${n.confirmed?'yes':'no'}</p>
+ <p>${CHECKLIST.map(i=>`<b>${i.label}:</b> ${esc(answerText(n.checklist?.[i.key])||'not answered')}`).join(' · ')}</p><p>${esc(n.englishNote)}</p>${n.unclear?`<p><b>Unclear:</b> ${esc(n.unclear)}</p>`:''}
+ <p class="meta">Files: ${esc(n.audioFile||'no voice note')}, ${esc(n.videoFile||'no video')}</p></article>`).join('')}<p class="meta">CareNotes by CCDAS. Confidential: personal and health information.</p>`,`${c.first}_week_${r.monday}`)},
+mesave:()=>{saveFields();const n=String(st.draft.mename||'').trim();if(!n){toast('Add your name');return}D.me.name=n;if(st.draft.melang)D.me.lang=st.draft.melang;st.draft={};render();toast('Saved')},
+reset:async()=>{if(!st.resetArm){st.resetArm=true;render();return}try{localStorage.removeItem(KEY);localStorage.removeItem(UIKEY);await db.clearNotes()}catch{}location.reload()},
+incstart:()=>{st.inc={step:0};st.draft={t:nowHM()};go('incform')},
+incnext:()=>{saveFields();if(!ok(INC[st.inc.step].f))return;st.inc.step++;render();app.querySelector('.body').scrollTo(0,0)},
+incprev:()=>{saveFields();st.inc.step--;render()},
+incsend:()=>{const d=st.draft;D.incidents.unshift({id:'i'+Date.now(),client:st.client,kind:d.kind,when:'Today, '+fmt(d.t),day:TODAY,ord:ord++,where:d.where,wit:d.wit,what:d.what.trim(),action:arr(d.act).join(', ')+(d.more?'. '+d.more:''),hurt:d.hurt,body:d.hurt==='No'?[]:arr(d.body),by:'Priya',status:'Open'});
+ if(st.client==='sam')D.familyUnseen++;st.draft={};st.stack.pop();render();toast('Sent. Family and managers alerted.')},
+closeinc:id=>{const i=D.incidents.find(x=>x.id===id);i.status='Closed';i.closedBy='Anita';render();toast('Marked as handled')},
+thanks:id=>{D.notes.find(x=>x.id===id).thanks=true;render();toast('Thanks sent to the carer')},
+reply:id=>{saveFields();const t=(st.draft.reply||'').trim();if(!t){toast('Write a reply first');return}D.notes.find(x=>x.id===id).replies.push({by:'Anita',text:t});st.draft.reply='';render();toast('Reply sent')},
+psave:id=>{saveFields();const ti=(st.draft.ptitle||'').trim(),b=(st.draft.pbody||'').trim(),cat=st.draft.cat||'Routines';if(!ti||!b){toast('Add a title and instruction');return}
+ let p=D.plan.find(x=>x.id===id);if(p){if(p.body!==b)p.old.push({body:p.body,by:p.by,date:p.date});Object.assign(p,{title:ti,body:b,cat,by:'Anita',date:shortDay(TODAY),fresh:true})}else D.plan.push({id:'p'+Date.now(),client:'sam',cat,title:ti,body:b,by:'Anita',date:shortDay(TODAY),old:[],fresh:true});
+ D.carerAlerts.push({client:'sam',text:`Anita changed "${ti}"`,seen:false,read:false});st.draft={};back();toast('Saved. Sam’s carers alerted.')},
+pdfdone:()=>{const p=app.querySelector('.paper');if(p)printHtml(p.innerHTML,'CareNotes export')},
+fs:()=>{st.fs=st.fs>17?17:21;app.style.setProperty('--fs',st.fs+'px');render()},
+dark:()=>{st.dark=!st.dark;document.documentElement.dataset.theme=st.dark?'dark':'light';render()},
+remind:()=>{D.remind=!D.remind;render()},
+del:()=>A.reset()
 };
 
-let settings = structuredClone(DEFAULT_SETTINGS);
-
-async function loadSettings() {
-  const saved = await db.getSetting('settings');
-  settings = { ...structuredClone(DEFAULT_SETTINGS), ...(saved ?? {}) };
+/* ---------- sample notes get the brief's fields; dates follow today ---------- */
+const SH={'Morning shift':['AM','07:00','11:00'],'Afternoon shift':['PM','14:00','18:00']};
+const OKC={meals:{value:'Eaten'},meds:{value:'Given as charted'},activities:{value:'Done'},seizures:{value:'None'},incidents:{value:'None'}};
+D.notes.forEach(n=>{const s=SH[n.kind]||SH['Afternoon shift'];const tm=n.when.replace(/^\S+\s/,'');n.when=(n.day===TODAY?'Today':dayName(n.day).slice(0,3))+' '+tm;
+ const base=shiftBaseName({client:C(n.client).first,date:n.day,shift:s[0],worker:n.by});
+ Object.assign(n,{date:n.day,shift:s[0],start:s[1],end:s[2],worker:n.by,language:n.by==='Priya'?'Telugu':'English',checklist:{...OKC},englishNote:n.text,originalText:'',unclear:'',confirmed:true,audioFile:base+'.wav',videoFile:base+'.mp4'})});
+{const n2=D.notes.find(n=>n.id==='n2');if(n2)n2.checklist.seizures={value:'Yes',details:'4:10 pm, 1 min 40, slept after'};
+ const n5=D.notes.find(n=>n.id==='n5');if(n5){n5.checklist.meds={value:'Missed or refused',details:'Movicol refused at 3 pm'};n5.unclear='name of the back cream'}}
+D.incidents.forEach(i=>{i.when=dayName(i.day,1)+', '+i.when.split(', ').pop()});
+const KEY='carenotes-data-v1',UIKEY='carenotes-ui-v1';
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.v===1)Object.assign(D,s.D)}catch{}
+if(D.shiftDay!==TODAY){D.shift={};D.done={};D.shiftType={};D.shiftDay=TODAY}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify({v:1,D}));localStorage.setItem(UIKEY,JSON.stringify({role:st.role,client:st.client,fs:st.fs,dark:st.dark}))}catch{}}
+document.addEventListener('click',e=>{
+ const r=e.target.closest('[data-role],[data-role-pick]');if(r){setRole(r.dataset.role||r.dataset.rolePick);return}
+ const el=e.target.closest('[data-go],[data-tab],[data-act],[data-chip]');if(!el||!app.contains(el))return;
+ if(el.disabled)return;
+ if(el.dataset.tab){st.menu=false;tab(el.dataset.tab);return}
+ if(el.dataset.go){saveFields();go(el.dataset.go);return}
+ if(el.dataset.chip){saveFields();const k=el.dataset.chip,v=el.dataset.v;if(el.dataset.multi==='1'){const a=arr(st.draft[k]);st.draft[k]=a.includes(v)?a.filter(x=>x!==v):[...a,v]}else st.draft[k]=st.draft[k]===v?undefined:v;
+  const y=app.querySelector('.body').scrollTop;render();app.querySelector('.body').scrollTop=y;return}
+ if(el.dataset.act&&A[el.dataset.act])A[el.dataset.act](el.dataset.id);
+});
+app.addEventListener('input',e=>{const f=e.target.dataset.f;if(!f)return;st.draft[f]=e.target.value;const s=app.querySelector('.saved');if(s)s.textContent='Saved';
+ const b=app.querySelector('.foot [data-act=save],.foot [data-act=incnext]');if(b&&st.cf)b.disabled=!ok(st.cf);
+ if(st.ho&&cur()==='handover'){if(f==='text'){if(st.draft.confirmed){st.draft.confirmed=false;const c=app.querySelector('.ck2');if(c){c.setAttribute('aria-checked','false');c.querySelector('.box').innerHTML=''}}const w=document.getElementById('wc'),n=words(e.target.value);if(w)w.textContent=n?`${n} words${n<20?'. Try for at least 20.':''}`:''}
+  const h=app.querySelector('.foot [data-act=honext]');if(h)h.disabled=!hoOk()}});
+app.addEventListener('change',e=>{if(e.target.type==='date'){saveFields();render()}});
+try{const u=JSON.parse(localStorage.getItem(UIKEY)||'null');if(u){st.fs=u.fs||17;st.dark=!!u.dark;app.style.setProperty('--fs',st.fs+'px');if(u.dark)document.documentElement.dataset.theme='dark';if(u.client&&C(u.client))st.client=u.client;if(u.role){setRole(u.role)}}}catch{}
+if(!st.role)render();
+askPersistentStorage();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 }
-
-async function saveSettings() {
-  await db.setSetting('settings', settings);
-}
-
-// ---------- small helpers ----------
-
-const $ = (sel, root = document) => root.querySelector(sel);
-const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
-
-const esc = (v) =>
-  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-
-const ICONS = {
-  note: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
-  list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
-  check: '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
-  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
-  mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/>',
-  cam: '<path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
-  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
-  speak: '<path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
-  down: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
-  alert: '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>',
-  left: '<path d="M15 18l-6-6 6-6"/>',
-  right: '<path d="M9 18l6-6-6-6"/>',
-  print: '<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
-};
-const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
-
-function toast(message) {
-  const t = $('#toast');
-  t.textContent = message;
-  t.hidden = false;
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => (t.hidden = true), 3500);
-}
-
-function download(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  const a = Object.assign(document.createElement('a'), { href: url, download: filename });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-const prettyDate = (iso) =>
-  new Date(`${iso}T12:00:00`).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
-
-const fmtSecs = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-
-function noteText(n) {
-  const lines = [
-    `CareNotes shift note: ${n.client}`,
-    `Date: ${n.date}   Shift: ${n.shift} (${n.start} to ${n.end})`,
-    `Worker: ${n.worker}   Language: ${n.language}`,
-    '',
-    ...CHECKLIST.map((i) => `${i.label}: ${answerText(n.checklist?.[i.key]) || '(not answered)'}`),
-    '',
-    'English note:',
-    n.englishNote || '(blank)',
-  ];
-  if (n.originalText) lines.push('', `Original (${n.language}):`, n.originalText);
-  if (n.unclear) lines.push('', `Unclear parts flagged: ${n.unclear}`);
-  lines.push('', `Worker confirmed read-back: ${n.confirmed ? 'Yes' : 'No'}`, `Voice note: ${n.audioFile || 'none'}`, `Video: ${n.videoFile || 'none'}`, `Saved: ${n.savedAt}`);
-  return lines.join('\n');
-}
-
-// ---------- router ----------
-
-const ROUTES = {
-  new: { title: 'New shift note', icon: 'note', render: renderNew },
-  shifts: { title: 'Shifts', icon: 'list', render: renderShifts },
-  week: { title: 'Weekly check', icon: 'check', render: renderWeek },
-  settings: { title: 'Settings', icon: 'gear', render: renderSettings },
-};
-
-function currentRoute() {
-  const key = location.hash.replace('#/', '').split('?')[0];
-  return ROUTES[key] ? key : 'new';
-}
-
-async function render() {
-  stopAllMedia();
-  const key = currentRoute();
-  const route = ROUTES[key];
-  $('#title').textContent = route.title;
-  $('#client-name').textContent = settings.client;
-  document.title = `${route.title} · CareNotes`;
-  $$('#tabs a').forEach((a) => a.setAttribute('aria-current', a.dataset.route === key ? 'page' : 'false'));
-  // A fresh element each time, so listeners from the last screen are dropped.
-  const old = $('#main');
-  const main = old.cloneNode(false);
-  old.replaceWith(main);
-  await route.render(main);
-  main.focus({ preventScroll: true });
-  window.scrollTo(0, 0);
-}
-
-function renderTabs() {
-  $('#tabs').innerHTML = Object.entries(ROUTES)
-    .map(([key, r]) => `<a href="#/${key}" data-route="${key}">${icon(r.icon)}<span>${r.title.replace('New shift note', 'New note')}</span></a>`)
-    .join('');
-}
-
-// ---------- new note ----------
-
-let draft = null;
-let voice = null;
-let video = null;
-let ticker = null;
-
-function freshDraft() {
-  const me = settings.team[0] ?? { name: '', language: 'English' };
-  const hour = new Date().getHours();
-  const shift = hour < 13 ? 'AM' : hour < 20 ? 'PM' : 'Sleepover';
-  const [start, end] = settings.shiftTimes[shift];
-  return {
-    worker: me.name,
-    language: me.language,
-    date: todayLocal(),
-    shift,
-    start,
-    end,
-    checklist: {},
-    originalText: '',
-    englishNote: '',
-    unclear: '',
-    confirmed: false,
-    audioBlob: null,
-    videoBlob: null,
-  };
-}
-
-function stopAllMedia() {
-  clearInterval(ticker);
-  voice?.cancel();
-  voice = null;
-  video?.release();
-  video = null;
-  window.speechSynthesis?.cancel();
-}
-
-function draftProblems(d) {
-  const problems = [];
-  if (!d.worker.trim()) problems.push('your name');
-  const missing = missingItems(d.checklist);
-  if (missing.length) problems.push('the checklist');
-  if (!d.audioBlob) problems.push('the voice note');
-  if (!d.videoBlob) problems.push('the ID video');
-  if (!d.englishNote.trim()) problems.push('the English note');
-  if (!d.confirmed) problems.push('the read-back tick');
-  return problems;
-}
-
-function renderNew(main) {
-  draft ??= freshDraft();
-  const d = draft;
-  const teamOptions = settings.team.map((t) => `<option value="${esc(t.name)}">`).join('');
-
-  main.innerHTML = `
-    <form id="note-form" novalidate>
-      <section class="card" aria-labelledby="s1">
-        <h2 id="s1"><span class="num">1</span> Shift</h2>
-        <label>Your name
-          <input name="worker" list="team" autocomplete="name" value="${esc(d.worker)}" required>
-          <datalist id="team">${teamOptions}</datalist>
-        </label>
-        <label>Language you will speak in
-          <select name="language">${LANGUAGES.map((l) => `<option ${l === d.language ? 'selected' : ''}>${l}</option>`).join('')}</select>
-        </label>
-        <label>Date <input type="date" name="date" value="${esc(d.date)}" max="${todayLocal()}" required></label>
-        <fieldset class="chips" role="radiogroup" aria-label="Shift">
-          <legend>Shift</legend>
-          ${SHIFTS.map((s) => `<label class="chip"><input type="radio" name="shift" value="${s}" ${s === d.shift ? 'checked' : ''}><span>${s}</span></label>`).join('')}
-        </fieldset>
-        <div class="two">
-          <label>Start <input type="time" name="start" value="${esc(d.start)}"></label>
-          <label>End <input type="time" name="end" value="${esc(d.end)}"></label>
-        </div>
-        <p class="file" id="basename"></p>
-      </section>
-
-      <section class="card" aria-labelledby="s2">
-        <h2 id="s2"><span class="num">2</span> Checklist</h2>
-        <p class="mute small">Answer every item.</p>
-        ${CHECKLIST.map((item) => {
-          const a = d.checklist[item.key] ?? {};
-          return `<fieldset class="chips${item.alertWhen ? ' alertable' : ''}" data-item="${item.key}">
-            <legend>${item.label}</legend>
-            ${item.options.map((o) => `<label class="chip${item.alertWhen?.includes(o) ? ' red' : ''}"><input type="radio" name="ck-${item.key}" value="${esc(o)}" ${a.value === o ? 'checked' : ''}><span>${esc(o)}</span></label>`).join('')}
-            <label class="details" ${item.detailsWhen?.includes(a.value) ? '' : 'hidden'}>What happened?
-              <textarea name="ckd-${item.key}" rows="2">${esc(a.details)}</textarea>
-            </label>
-          </fieldset>`;
-        }).join('')}
-        <div class="warn" id="alert-box" hidden>${icon('alert')}<span>Seizure or incident: follow the care plan and tell the family or supervisor now. Don't wait for this note.</span></div>
-      </section>
-
-      <section class="card" aria-labelledby="s3">
-        <h2 id="s3"><span class="num">3</span> Voice note</h2>
-        <p class="mute small">About 30 seconds in your language. Say your name, the date, the shift, meals, medicines, activities, any seizures and any incidents.</p>
-        <div class="rec">
-          <button type="button" class="btn" id="voice-btn">${icon('mic')} Record voice note</button>
-          <div class="meter" aria-hidden="true"><span id="meter"></span></div>
-          <p class="timer" id="voice-time" aria-live="polite"></p>
-          <div id="voice-out"></div>
-        </div>
-      </section>
-
-      <section class="card" aria-labelledby="s4">
-        <h2 id="s4"><span class="num">4</span> ID video</h2>
-        <p class="mute small">A short selfie video (up to 30 seconds) so we know who wrote the note. Say your name and the shift.</p>
-        <video id="cam" playsinline muted hidden></video>
-        <button type="button" class="btn" id="video-btn">${icon('cam')} Open camera</button>
-        <p class="timer" id="video-time" aria-live="polite"></p>
-        <div id="video-out"></div>
-      </section>
-
-      <section class="card" aria-labelledby="s5">
-        <h2 id="s5"><span class="num">5</span> English note and read-back</h2>
-        <p class="info small">Automatic transcription and translation are coming next. For now, type the note in plain English, or ask a supervisor to.</p>
-        <label>English note
-          <textarea name="englishNote" rows="6" placeholder="What did ${esc(settings.client)} eat? Which medicines and when? What activities? Any seizures or incidents? How did ${esc(settings.client)} seem?">${esc(d.englishNote)}</textarea>
-        </label>
-        <p class="small mute" id="words"></p>
-        <details ${d.originalText ? 'open' : ''}>
-          <summary>Original words in ${esc(d.language)} (optional)</summary>
-          <textarea name="originalText" rows="3">${esc(d.originalText)}</textarea>
-        </details>
-        <label>Anything unclear? Write it here. Don't guess.
-          <input name="unclear" value="${esc(d.unclear)}" placeholder="e.g. name of a medicine">
-        </label>
-        <button type="button" class="btn alt" id="speak-btn">${icon('speak')} Read the English note aloud</button>
-        <label class="confirm"><input type="checkbox" name="confirmed" ${d.confirmed ? 'checked' : ''}>
-          <span>I have read (or listened to) the English note and it matches what I said.</span></label>
-      </section>
-
-      <div class="savebar">
-        <p class="small" id="todo" aria-live="polite"></p>
-        <button class="btn" id="save-btn" type="submit">Save shift note</button>
-      </div>
-    </form>`;
-
-  const form = $('#note-form', main);
-  const sync = () => {
-    const f = new FormData(form);
-    d.worker = f.get('worker') ?? '';
-    d.language = f.get('language');
-    d.date = f.get('date');
-    d.start = f.get('start');
-    d.end = f.get('end');
-    d.englishNote = f.get('englishNote') ?? '';
-    d.originalText = f.get('originalText') ?? '';
-    d.unclear = f.get('unclear') ?? '';
-    d.confirmed = f.get('confirmed') === 'on';
-    for (const item of CHECKLIST) {
-      const value = f.get(`ck-${item.key}`);
-      if (value) d.checklist[item.key] = { value, details: f.get(`ckd-${item.key}`) ?? '' };
-      const box = $(`fieldset[data-item="${item.key}"] .details`, form);
-      box.hidden = !item.detailsWhen?.includes(value);
-    }
-    $('#alert-box', form).hidden = !CHECKLIST.some((i) => isAlert(i.key, d.checklist[i.key]));
-    let base = '';
-    try {
-      base = shiftBaseName({ client: settings.client, ...d });
-    } catch {}
-    $('#basename', form).textContent = base ? `Files will be named ${base}` : '';
-    const words = d.englishNote.trim().split(/\s+/).filter(Boolean).length;
-    $('#words', form).textContent = words ? `${words} words${words < settings.minWords ? `. Try for at least ${settings.minWords}.` : ''}` : '';
-    const problems = draftProblems(d);
-    $('#todo', form).textContent = problems.length ? `Still needed: ${problems.join(', ')}.` : 'Ready to save.';
-    $('#save-btn', form).disabled = problems.length > 0;
-  };
-
-  form.addEventListener('input', sync);
-  form.addEventListener('change', (e) => {
-    if (e.target.name === 'shift') {
-      d.shift = e.target.value;
-      [d.start, d.end] = settings.shiftTimes[d.shift];
-      form.start.value = d.start;
-      form.end.value = d.end;
-    }
-    if (e.target.name === 'worker') {
-      const member = settings.team.find((t) => t.name === e.target.value);
-      if (member) form.language.value = member.language;
-    }
-    sync();
-  });
-
-  showVoiceResult();
-  showVideoResult();
-  wireVoice(form, sync);
-  wireVideo(form, sync);
-
-  $('#speak-btn', form).addEventListener('click', () => {
-    const synth = window.speechSynthesis;
-    if (!synth) return toast('Read-aloud is not available on this device.');
-    synth.cancel();
-    const u = new SpeechSynthesisUtterance(d.englishNote || 'The English note is empty.');
-    u.lang = 'en-AU';
-    u.rate = 0.9;
-    synth.speak(u);
-  });
-
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    sync();
-    if (draftProblems(d).length) return;
-    const base = shiftBaseName({ client: settings.client, ...d });
-    const note = {
-      id: crypto.randomUUID?.() ?? String(Date.now()),
-      client: settings.client,
-      date: d.date,
-      shift: d.shift,
-      start: d.start,
-      end: d.end,
-      worker: d.worker.trim(),
-      language: d.language,
-      checklist: d.checklist,
-      originalText: d.originalText.trim(),
-      englishNote: d.englishNote.trim(),
-      unclear: d.unclear.trim(),
-      confirmed: d.confirmed,
-      audioFile: `${base}.wav`,
-      audioBlob: d.audioBlob,
-      videoFile: `${base}.${extensionFor(d.videoBlob.type)}`,
-      videoBlob: d.videoBlob,
-      savedAt: new Date().toISOString(),
-    };
-    await db.putNote(note);
-    draft = null;
-    toast(`Saved ${base}`);
-    location.hash = '#/shifts';
-  });
-
-  sync();
-}
-
-function showVoiceResult() {
-  const out = $('#voice-out');
-  if (!draft.audioBlob) return (out.innerHTML = '');
-  const url = URL.createObjectURL(draft.audioBlob);
-  out.innerHTML = `<audio controls src="${url}"></audio><p class="small mute">Voice note recorded. Listen back, or record again.</p>`;
-  $('#voice-btn').innerHTML = `${icon('mic')} Record again`;
-}
-
-function showVideoResult() {
-  const out = $('#video-out');
-  if (!draft.videoBlob) return (out.innerHTML = '');
-  const url = URL.createObjectURL(draft.videoBlob);
-  out.innerHTML = `<video controls playsinline src="${url}" class="clip"></video><p class="small mute">Video recorded.</p>`;
-  $('#video-btn').innerHTML = `${icon('cam')} Record again`;
-}
-
-function wireVoice(form, sync) {
-  const btn = $('#voice-btn', form);
-  btn.addEventListener('click', async () => {
-    if (voice) {
-      clearInterval(ticker);
-      const r = voice;
-      voice = null;
-      draft.audioBlob = await r.stop();
-      $('#meter').style.width = '0';
-      $('#voice-time').textContent = '';
-      btn.classList.remove('red');
-      showVoiceResult();
-      sync();
-      return;
-    }
-    try {
-      stopAllMedia();
-      voice = new VoiceRecorder();
-      await voice.start();
-    } catch (err) {
-      voice = null;
-      return toast('Could not use the microphone. Please allow microphone access.');
-    }
-    btn.innerHTML = `${icon('stop')} Stop recording`;
-    btn.classList.add('red');
-    ticker = setInterval(() => {
-      if (!voice) return;
-      const s = voice.elapsed();
-      $('#voice-time').textContent = `Recording ${fmtSecs(s)}${s > 30 ? ' (you can stop now)' : ''}`;
-      $('#meter').style.width = `${Math.round(voice.level() * 100)}%`;
-      if (s >= MAX_SECONDS) btn.click();
-    }, 200);
-  });
-}
-
-function wireVideo(form, sync) {
-  const btn = $('#video-btn', form);
-  const cam = $('#cam', form);
-  btn.addEventListener('click', async () => {
-    if (video?.startedAt) {
-      clearInterval(ticker);
-      const r = video;
-      video = null;
-      draft.videoBlob = await r.stop();
-      cam.hidden = true;
-      cam.srcObject = null;
-      $('#video-time').textContent = '';
-      btn.classList.remove('red');
-      showVideoResult();
-      sync();
-      return;
-    }
-    if (video) {
-      video.start();
-      btn.innerHTML = `${icon('stop')} Stop video`;
-      btn.classList.add('red');
-      ticker = setInterval(() => {
-        if (!video) return;
-        const s = video.elapsed();
-        $('#video-time').textContent = `Recording ${fmtSecs(s)}`;
-        if (s >= 30) btn.click();
-      }, 250);
-      return;
-    }
-    try {
-      stopAllMedia();
-      video = new VideoRecorder();
-      cam.hidden = false;
-      await video.preview(cam);
-      btn.innerHTML = `${icon('cam')} Start recording`;
-    } catch {
-      video = null;
-      cam.hidden = true;
-      toast('Could not use the camera. Please allow camera access.');
-    }
-  });
-}
-
-// ---------- shifts list ----------
-
-async function renderShifts(main) {
-  const notes = (await db.allNotes()).sort((a, b) => (b.date + b.start).localeCompare(a.date + a.start));
-  if (!notes.length) {
-    main.innerHTML = `<div class="empty"><p>No shift notes yet.</p>
-      <a class="btn" href="#/new">Write the first note</a>
-      <button class="btn alt" id="demo">Load sample notes (made up)</button></div>`;
-    $('#demo', main).addEventListener('click', loadDemo);
-    return;
-  }
-  const weeks = new Map();
-  for (const n of notes) {
-    const w = weekStart(n.date);
-    if (!weeks.has(w)) weeks.set(w, []);
-    weeks.get(w).push(n);
-  }
-  main.innerHTML = [...weeks]
-    .map(([w, list]) => `<h2 class="week">Week of ${prettyDate(w)}</h2>${list.map(noteCard).join('')}`)
-    .join('');
-
-  main.addEventListener('click', async (e) => {
-    const btn = e.target.closest('button[data-act]');
-    if (!btn) return;
-    const note = notes.find((n) => n.id === btn.dataset.id);
-    if (!note) return;
-    if (btn.dataset.act === 'wav') download(note.audioBlob, note.audioFile);
-    if (btn.dataset.act === 'video') download(note.videoBlob, note.videoFile);
-    if (btn.dataset.act === 'txt') download(new Blob([noteText(note)], { type: 'text/plain' }), `${note.audioFile.replace(/\.wav$/, '')}.txt`);
-    if (btn.dataset.act === 'delete') {
-      if (btn.dataset.armed !== 'yes') {
-        btn.dataset.armed = 'yes';
-        btn.textContent = 'Tap again to delete';
-        return;
-      }
-      await db.deleteNote(note.id);
-      toast('Note deleted');
-      render();
-    }
-  });
-
-  // Media players are made only when a card is opened, to keep the list fast.
-  $$('details.note', main).forEach((el) =>
-    el.addEventListener('toggle', () => {
-      if (!el.open || el.dataset.loaded) return;
-      el.dataset.loaded = '1';
-      const n = notes.find((x) => x.id === el.dataset.id);
-      const media = $('.media', el);
-      if (n.audioBlob) media.insertAdjacentHTML('beforeend', `<audio controls src="${URL.createObjectURL(n.audioBlob)}"></audio>`);
-      if (n.videoBlob) media.insertAdjacentHTML('beforeend', `<video controls playsinline class="clip" src="${URL.createObjectURL(n.videoBlob)}"></video>`);
-    }),
-  );
-}
-
-function noteCard(n) {
-  const alert = CHECKLIST.some((i) => isAlert(i.key, n.checklist?.[i.key]));
-  const tags = [
-    alert && '<span class="tag red">Seizure or incident</span>',
-    n.audioFile ? '<span class="tag">Voice</span>' : '<span class="tag red">No voice</span>',
-    n.videoFile ? '<span class="tag">Video</span>' : '<span class="tag red">No video</span>',
-    n.confirmed ? '<span class="tag">Confirmed</span>' : '<span class="tag sand">Not confirmed</span>',
-    n.unclear && '<span class="tag sand">Unclear parts</span>',
-    n.demo && '<span class="tag sand">Sample</span>',
-  ].filter(Boolean).join(' ');
-  return `<details class="note${alert ? ' inc' : ''}" data-id="${esc(n.id)}">
-    <summary><b>${prettyDate(n.date)} · ${esc(n.shift)} · ${esc(n.worker)}</b>
-      <span class="meta">${esc(n.start)} to ${esc(n.end)} · spoke ${esc(n.language)}</span>
-      <span class="tags">${tags}</span></summary>
-    <dl>${CHECKLIST.map((i) => `<dt>${i.label}</dt><dd>${esc(answerText(n.checklist?.[i.key]) || 'Not answered')}</dd>`).join('')}</dl>
-    <p>${esc(n.englishNote) || '<i>No English note</i>'}</p>
-    ${n.unclear ? `<p class="small"><b>Unclear:</b> ${esc(n.unclear)}</p>` : ''}
-    <div class="media"></div>
-    <p class="file">${esc(folderPath(n))}</p>
-    <div class="actions">
-      ${n.audioBlob ? `<button class="btn alt sm" data-act="wav" data-id="${esc(n.id)}">${icon('down')} WAV</button>` : ''}
-      ${n.videoBlob ? `<button class="btn alt sm" data-act="video" data-id="${esc(n.id)}">${icon('down')} Video</button>` : ''}
-      <button class="btn alt sm" data-act="txt" data-id="${esc(n.id)}">${icon('down')} Text</button>
-      <button class="btn alt red sm" data-act="delete" data-id="${esc(n.id)}">Delete</button>
-    </div>
-  </details>`;
-}
-
-// ---------- weekly check ----------
-
-let weekShown = null;
-
-async function renderWeek(main) {
-  weekShown ??= weekStart(todayLocal());
-  const notes = await db.allNotes();
-  const r = weeklyCheck(notes, weekShown, { minWords: settings.minWords, client: settings.client });
-  const fix = r.issues.filter((i) => i.level === 'fix');
-  const check = r.issues.filter((i) => i.level === 'check');
-  const byWorker = new Map();
-  for (const i of r.issues.filter((x) => x.worker)) {
-    if (!byWorker.has(i.worker)) byWorker.set(i.worker, new Set());
-    byWorker.get(i.worker).add(i.feedback);
-  }
-  const isThisWeek = weekShown === weekStart(todayLocal());
-
-  main.innerHTML = `
-    <div class="weeknav">
-      <button class="ib" id="prev" aria-label="Previous week">${icon('left')}</button>
-      <h2>${prettyDate(r.monday)} to ${prettyDate(r.sunday)}</h2>
-      <button class="ib" id="next" aria-label="Next week" ${isThisWeek ? 'disabled' : ''}>${icon('right')}</button>
-    </div>
-    <div class="stats">
-      <div><b>${r.summary.notes}</b><span>notes</span></div>
-      <div class="${r.summary.fix ? 'bad' : ''}"><b>${r.summary.fix}</b><span>to fix</span></div>
-      <div class="${r.summary.check ? 'meh' : ''}"><b>${r.summary.check}</b><span>to check</span></div>
-    </div>
-    ${r.issues.length === 0 && r.notes.length ? '<p class="info">All notes look complete this week.</p>' : ''}
-    ${fix.length ? `<section class="card"><h2>Must fix</h2><ul class="issues">${fix.map((i) => `<li>${esc(i.message)}</li>`).join('')}</ul></section>` : ''}
-    ${check.length ? `<section class="card"><h2>Please check</h2><ul class="issues meh">${check.map((i) => `<li>${esc(i.message)}</li>`).join('')}</ul></section>` : ''}
-    ${byWorker.size ? `<section class="card"><h2>Feedback for workers</h2>${[...byWorker]
-      .map(([w, fb]) => `<div class="fb"><b>${esc(w)}</b><ul>${[...fb].map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
-        <button class="btn alt sm" data-copy="${esc(`Hi ${w}, thanks for your notes this week. ${[...fb].join(' ')}`)}">Copy message</button></div>`)
-      .join('')}</section>` : ''}
-    <div class="two">
-      <button class="btn" id="print">${icon('print')} Weekly PDF</button>
-      <button class="btn alt" id="csv">${icon('down')} Sheet (CSV)</button>
-    </div>
-    <p class="small mute">The PDF opens your phone's print screen. Choose "Save as PDF".</p>`;
-
-  $('#prev', main).addEventListener('click', () => { weekShown = addDays(weekShown, -7); render(); });
-  $('#next', main).addEventListener('click', () => { weekShown = addDays(weekShown, 7); render(); });
-  main.addEventListener('click', async (e) => {
-    const b = e.target.closest('[data-copy]');
-    if (!b) return;
-    try {
-      await navigator.clipboard.writeText(b.dataset.copy);
-      toast('Message copied');
-    } catch {
-      toast('Could not copy on this device');
-    }
-  });
-  $('#csv', main).addEventListener('click', () => {
-    const rows = r.notes.map((n) => ({
-      ...n,
-      ...Object.fromEntries(CHECKLIST.map((i) => [i.key, answerText(n.checklist?.[i.key])])),
-    }));
-    download(new Blob([toCsv(rows)], { type: 'text/csv' }), `${settings.client}_week_${r.monday}.csv`);
-  });
-  $('#print', main).addEventListener('click', () => printWeek(r));
-}
-
-function printWeek(r) {
-  const made = new Date().toLocaleString('en-AU', { timeZone: 'Australia/Sydney', dateStyle: 'medium', timeStyle: 'short' });
-  $('#print-area').innerHTML = `
-    <h1>${esc(settings.client)}: shift notes, week of ${prettyDate(r.monday)}</h1>
-    <p>${prettyDate(r.monday)} to ${prettyDate(r.sunday)} · ${r.summary.notes} notes · made ${esc(made)} (Sydney time)</p>
-    ${r.issues.length ? `<h2>Gaps and checks</h2><ul>${r.issues.map((i) => `<li>${esc(i.message)}</li>`).join('')}</ul>` : '<p>No gaps found.</p>'}
-    ${r.notes.map((n) => `<article>
-      <h2>${prettyDate(n.date)} · ${esc(n.shift)} · ${esc(n.worker)}</h2>
-      <p class="meta">${esc(n.start)} to ${esc(n.end)} · spoke ${esc(n.language)} · confirmed: ${n.confirmed ? 'yes' : 'no'}</p>
-      <p>${CHECKLIST.map((i) => `<b>${i.label}:</b> ${esc(answerText(n.checklist?.[i.key]) || 'not answered')}`).join(' · ')}</p>
-      <p>${esc(n.englishNote) || '<i>No English note</i>'}</p>
-      ${n.unclear ? `<p><b>Unclear:</b> ${esc(n.unclear)}</p>` : ''}
-      <p class="meta">Files: ${esc(n.audioFile || 'no voice note')}, ${esc(n.videoFile || 'no video')}</p>
-    </article>`).join('')}
-    <p class="meta">CareNotes by CCDAS. Confidential: contains personal and health information.</p>`;
-  const oldTitle = document.title;
-  document.title = `${settings.client}_week_${r.monday}`;
-  window.print();
-  document.title = oldTitle;
-}
-
-// ---------- settings ----------
-
-async function renderSettings(main) {
-  const st = settings;
-  main.innerHTML = `
-    <form id="settings-form" class="card">
-      <h2>Client</h2>
-      <label>Client first name <input name="client" value="${esc(st.client)}" required></label>
-      <p class="small mute">Used in file names. Changing it doesn't rename notes already saved.</p>
-      <h2>Team</h2>
-      <div id="team-rows">${st.team.map(teamRow).join('')}</div>
-      <button type="button" class="btn alt sm" id="add-member">Add worker</button>
-      <h2>Usual shift times</h2>
-      ${SHIFTS.map((s) => `<div class="two"><label>${s} start <input type="time" name="${s}-start" value="${st.shiftTimes[s][0]}"></label>
-        <label>${s} end <input type="time" name="${s}-end" value="${st.shiftTimes[s][1]}"></label></div>`).join('')}
-      <h2>Weekly check</h2>
-      <label>Flag notes shorter than (words) <input type="number" name="minWords" min="0" max="200" value="${st.minWords}"></label>
-      <button class="btn" type="submit">Save settings</button>
-    </form>
-    <section class="card">
-      <h2>Data on this phone</h2>
-      <p class="small">Notes and recordings are saved only on this device for now. Nothing is uploaded.</p>
-      <p class="small mute" id="storage"></p>
-      <button class="btn alt" id="demo">Load sample notes (made up)</button>
-      <button class="btn alt red" id="wipe">Delete all notes on this phone</button>
-    </section>
-    <p class="small mute center">CareNotes by CCDAS · version 0.1.0</p>`;
-
-  const form = $('#settings-form', main);
-  $('#add-member', main).addEventListener('click', () => $('#team-rows', main).insertAdjacentHTML('beforeend', teamRow({ name: '', language: 'English' })));
-  $('#team-rows', main).addEventListener('click', (e) => e.target.closest('[data-remove]')?.closest('.member').remove());
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const f = new FormData(form);
-    const names = f.getAll('member-name');
-    const langs = f.getAll('member-lang');
-    settings = {
-      ...settings,
-      client: String(f.get('client')).trim() || 'Client',
-      team: names.map((n, i) => ({ name: String(n).trim(), language: langs[i] })).filter((m) => m.name),
-      shiftTimes: Object.fromEntries(SHIFTS.map((s) => [s, [f.get(`${s}-start`), f.get(`${s}-end`)]])),
-      minWords: Number(f.get('minWords')) || 0,
-    };
-    await saveSettings();
-    draft = null;
-    $('#client-name').textContent = settings.client;
-    toast('Settings saved');
-  });
-  $('#demo', main).addEventListener('click', loadDemo);
-  $('#wipe', main).addEventListener('click', async (e) => {
-    const b = e.currentTarget;
-    if (b.dataset.armed !== 'yes') {
-      b.dataset.armed = 'yes';
-      b.textContent = 'Tap again to delete everything';
-      return;
-    }
-    await db.clearNotes();
-    toast('All notes deleted');
-    render();
-  });
-  if (navigator.storage?.estimate) {
-    const { usage = 0 } = await navigator.storage.estimate();
-    $('#storage', main).textContent = `Using about ${(usage / 1024 / 1024).toFixed(1)} MB.`;
-  }
-}
-
-function teamRow(m) {
-  return `<div class="member two">
-    <label>Name <input name="member-name" value="${esc(m.name)}"></label>
-    <label>Language <select name="member-lang">${LANGUAGES.map((l) => `<option ${l === m.language ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <button type="button" class="ib" data-remove aria-label="Remove ${esc(m.name || 'worker')}">✕</button>
-  </div>`;
-}
-
-async function loadDemo() {
-  for (const n of demoNotes(settings.client)) await db.putNote(n);
-  toast('Sample notes added. They are made up.');
-  location.hash = '#/week';
-  render();
-}
-
-// ---------- start ----------
-
-async function start() {
-  renderTabs();
-  await loadSettings();
-  window.addEventListener('hashchange', render);
-  const online = () => ($('#offline').hidden = navigator.onLine);
-  window.addEventListener('online', online);
-  window.addEventListener('offline', online);
-  online();
-  await render();
-  askPersistentStorage();
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  }
-}
-
-start();

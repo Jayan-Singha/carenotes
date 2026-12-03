@@ -1,9 +1,13 @@
 # CareNotes by CCDAS
 
 End-of-shift notes for disability support workers, as an installable web app (PWA).
-A worker answers a short checklist, records a voice note in their own language,
-records a short selfie video as an ID check, then confirms the English note before saving.
-A weekly check finds missing, blank, vague or overlapping notes and drafts feedback for each worker.
+It follows the CareNotes prototype: one client in focus (☰ to switch), quick-log tiles
+(water, food, medicine, toilet, sleep, activity, mood, personal care, seizure timer, vitals, NDIS goals, notes),
+a schedule, a 6-step incident report, a care plan families can edit, and a Week tab with every carer's logs.
+
+At the end of a shift the carer does a 5-step handover: checklist (filled in from their logs), a voice note in
+their own language (WAV), an English note with read-aloud and a confirm tick, and a short selfie ID video.
+A weekly check finds missing, blank, short or overlapping notes and drafts feedback for each worker.
 
 > All data in this repository is made up. Never commit real care notes, recordings or names.
 
@@ -34,16 +38,15 @@ Every push to `main` is tested and published to GitHub Pages (`.github/workflows
 Open that link on a phone and choose "Add to Home Screen" to install it.
 
 Camera and microphone need `https://` or `localhost`.
-Settings → "Load sample notes" fills the app with made-up data.
+The app opens with made-up sample people and notes. Me → "Delete all data on this phone" starts fresh.
 
 ## Code map
 
 ```
 index.html, manifest.webmanifest, sw.js   app shell, install info, offline cache
-src/app.js         screens: New note, Shifts, Weekly check, Settings
+src/app.js         all screens (carer and family), sample data, handover and weekly check
 src/recorder.js    WAV voice recorder and selfie video recorder
 src/db.js          on-device storage (IndexedDB)
-src/demo.js        made-up sample notes
 src/lib/           pure logic with unit tests: naming, WAV encoding, checklist, weekly check, CSV
 tests/             node:test unit tests
 ```
