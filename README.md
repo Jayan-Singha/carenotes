@@ -33,6 +33,7 @@ No build step and no dependencies.
 ```sh
 npm start        # serves on http://localhost:8080
 npm test         # unit tests (Node 20+)
+npm run test:phone   # drives the app at 360 and 390 px; needs `npm i --no-save playwright` and `npx playwright install chromium`
 ```
 
 Every push to `main` is tested and published to GitHub Pages (`.github/workflows/pages.yml`).
