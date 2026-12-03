@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "start": "python3 -m http.server 8080",
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "test:phone": "node tests/e2e/phone-check.mjs"
   },
   "engines": {
     "node": ">=20"
