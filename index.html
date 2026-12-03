@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CareNotes</title>
+  <meta name="description" content="CareNotes by CCDAS: end-of-shift notes for disability support workers.">
+  <meta name="theme-color" content="#1f6b63">
+  <meta name="robots" content="noindex">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="CareNotes">
+  <link rel="stylesheet" href="src/styles.css">
+  <script type="module" src="src/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="hd">
+    <img src="icons/icon.svg" alt="" width="36" height="36">
+    <div class="grow">
+      <h1 id="title">CareNotes</h1>
+      <small>CareNotes by CCDAS · <span id="client-name"></span></small>
+    </div>
+    <span class="tag sand" id="offline" hidden>Offline</span>
+  </header>
+  <main id="main" tabindex="-1"></main>
+  <nav id="tabs" aria-label="Main"></nav>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <div id="print-area" aria-hidden="true"></div>
+  <noscript>CareNotes needs JavaScript turned on.</noscript>
+</body>
+</html>
