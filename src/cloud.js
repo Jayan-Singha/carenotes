@@ -73,6 +73,7 @@ export async function getApi() {
       return { members: m.data, invites: i.data || [] };
     },
     async invite(team, { email, name, role }) { const { error } = await sb.from('invites').insert({ team_id: team, email: email.toLowerCase(), name, role }); fail(error); },
+    async removeMember(team, user) { const { error } = await sb.from('members').delete().eq('team_id', team).eq('user_id', user); fail(error); },
     async cancelInvite(id) { const { error } = await sb.from('invites').delete().eq('id', id); fail(error); },
 
     /** Rows changed since `since` (an updated_at), oldest first, in pages of 1000. */
