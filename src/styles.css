@@ -2,11 +2,11 @@
    VOICE: calm, tender, plain. A care tool for tired carers and worried families.
    IDEA: a real phone running CareNotes by CCDAS, with a short "try this" card beside it.
    PICTURE: the working app itself, full screen on a phone, in a phone frame on a computer.
-   COLOUR and TYPE: eucalyptus teal leads, paper white, coral only for incidents. Atkinson Hyperlegible.
+   COLOUR and TYPE: leaf green leads, light by default (dark mode is a switch), paper white, coral only for incidents. Atkinson Hyperlegible.
    LAYOUT: role switch on top, app below; wide screens put the guide to the right. */
-:root{color-scheme:light dark;
+:root{color-scheme:light;
 --bg:light-dark(#fbfaf7,#141816);--card:light-dark(#ffffff,#1d2320);--ink:light-dark(#1b2421,#eef2ef);--mute:light-dark(#55625d,#a9b6b0);
---line:light-dark(#dfe4e0,#323b37);--teal:light-dark(#1f6b63,#5fb3a8);--tealsoft:light-dark(#e3f0ee,#203530);--onteal:light-dark(#fff,#0e1412);
+--line:light-dark(#dfe4e0,#323b37);--teal:light-dark(#1d7a46,#5ccf8f);--tealsoft:light-dark(#e3f3e8,#1b3424);--onteal:light-dark(#fff,#0e1412);
 --coral:light-dark(#c2410c,#ff8a5b);--coralsoft:light-dark(#fdeee6,#3a241b);--sun:light-dark(#f4e7c8,#3a3220);--fs:17px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -78,8 +78,8 @@ textarea{min-height:110px;resize:vertical}
 .push.show{transform:none}
 .push .logo{width:34px;height:34px;border-radius:9px;background:var(--teal);display:grid;place-items:center;color:var(--onteal);font-weight:700}
 .paper{background:#fff;color:#1b2421;border-radius:6px;padding:18px;box-shadow:0 6px 20px -8px rgb(0 0 0/.35);font-size:13px;line-height:1.45}
-.paper h4{margin:0 0 2px;font-size:17px;color:#1f6b63}.paper hr{border:0;border-top:1px solid #dfe4e0;margin:10px 0}
-.paper .pi{border-left:3px solid #1f6b63;padding-left:8px;margin:8px 0}.paper .pi.inc{border-color:#c2410c}
+.paper h4{margin:0 0 2px;font-size:17px;color:#1d7a46}.paper hr{border:0;border-top:1px solid #dfe4e0;margin:10px 0}
+.paper .pi{border-left:3px solid #1d7a46;padding-left:8px;margin:8px 0}.paper .pi.inc{border-color:#c2410c}
 .photo{width:72px;height:72px;border-radius:12px;background:linear-gradient(135deg,var(--sun),var(--tealsoft));display:grid;place-items:center;color:var(--teal);flex:none}
 .photos{display:flex;gap:8px;flex-wrap:wrap}
 .welcome{flex:1;display:flex;flex-direction:column;justify-content:center;padding:28px;gap:14px;text-align:center}
@@ -297,3 +297,8 @@ button.row:hover,.note:hover{border-color:var(--teal)}
 .cols span:last-child{opacity:1}.cols span.none{background:none}
 .cx{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
 .glist{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px}
+
+/* Dark mode switch in the top strip */
+.topstrip .tmode{border:0;background:none;min-width:40px;padding:0;display:grid;place-items:center;color:var(--teal)}
+.topstrip .tmode[aria-pressed=true]{background:none;color:var(--teal)}
+.tmode svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}

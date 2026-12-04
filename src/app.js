@@ -563,7 +563,7 @@ psave:id=>{saveFields();const ti=(st.draft.ptitle||'').trim(),b=(st.draft.pbody|
  D.carerAlerts.push({client:'sam',text:`Anita changed "${ti}"`,seen:false,read:false});st.draft={};back();toast('Saved. Sam’s carers alerted.')},
 pdfdone:()=>{const p=app.querySelector('.paper');if(p)printHtml(p.innerHTML,'CareNotes export')},
 fs:()=>{st.fs=st.fs>17?17:21;app.style.setProperty('--fs',st.fs+'px');render()},
-dark:()=>{st.dark=!st.dark;document.documentElement.dataset.theme=st.dark?'dark':'light';render()},
+dark:()=>{setDark(!st.dark);render()},
 remind:()=>{D.remind=!D.remind;render()},
 del:()=>A.reset()
 };
@@ -582,8 +582,10 @@ const KEY='carenotes-data-v2',UIKEY='carenotes-ui-v1';
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.v===1)Object.assign(D,s.D)}catch{}
 if(!D.reports)D.reports=[];
 if(D.shiftDay!==TODAY){D.shift={};D.done={};D.shiftType={};D.shiftDay=TODAY}
+function setDark(on){st.dark=on;document.documentElement.dataset.theme=on?'dark':'light';document.querySelector('[data-theme-toggle]')?.setAttribute('aria-pressed',on);persist()}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify({v:1,D}));localStorage.setItem(UIKEY,JSON.stringify({role:st.role,client:st.client,fs:st.fs,dark:st.dark}))}catch{}}
 document.addEventListener('click',e=>{
+ if(e.target.closest('[data-theme-toggle]')){setDark(!st.dark);render();return}
  const r=e.target.closest('[data-role],[data-role-pick]');if(r){setRole(r.dataset.role||r.dataset.rolePick);return}
  const el=e.target.closest('[data-go],[data-tab],[data-act],[data-chip]');if(!el||!app.contains(el))return;
  if(el.disabled)return;
@@ -598,7 +600,7 @@ app.addEventListener('input',e=>{const f=e.target.dataset.f;if(!f)return;st.draf
  if(st.ho&&cur()==='handover'){if(f==='text'){if(st.draft.confirmed){st.draft.confirmed=false;const c=app.querySelector('.ck2');if(c){c.setAttribute('aria-checked','false');c.querySelector('.box').innerHTML=''}}const w=document.getElementById('wc'),n=words(e.target.value);if(w)w.textContent=n?`${n} words${n<20?'. Try for at least 20.':''}`:''}
   const h=app.querySelector('.foot [data-act=honext]');if(h)h.disabled=!hoOk()}});
 app.addEventListener('change',e=>{if(e.target.type==='date'){saveFields();render()}});
-try{const u=JSON.parse(localStorage.getItem(UIKEY)||'null');if(u){st.fs=u.fs||17;st.dark=!!u.dark;app.style.setProperty('--fs',st.fs+'px');if(u.dark)document.documentElement.dataset.theme='dark';if(u.client&&C(u.client))st.client=u.client;if(u.role){setRole(u.role)}}}catch{}
+try{const u=JSON.parse(localStorage.getItem(UIKEY)||'null');if(u){st.fs=u.fs||17;st.dark=!!u.dark;app.style.setProperty('--fs',st.fs+'px');setDark(!!u.dark);if(u.client&&C(u.client))st.client=u.client;if(u.role){setRole(u.role)}}}catch{}
 if(!st.role)render();
 askPersistentStorage();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
