@@ -302,3 +302,12 @@ button.row:hover,.note:hover{border-color:var(--teal)}
 .topstrip .tmode{border:0;background:none;min-width:40px;padding:0;display:grid;place-items:center;color:var(--teal)}
 .topstrip .tmode[aria-pressed=true]{background:none;color:var(--teal)}
 .tmode svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* Cloud: sign in, team, sync status */
+.topstrip.cloud [data-role]{display:none}
+.or{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:14px;margin:6px 0 -2px}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.syncline{margin:10px 0;font-size:14px;color:var(--mute)}.syncline.ok{color:var(--teal)}.syncline.warn{color:var(--coral);font-weight:700}
+.card.soft{background:var(--tealsoft);border-color:transparent}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:13px;overflow-wrap:anywhere}
+input[type=email],input[type=password]{width:100%;min-height:48px;border:1.5px solid var(--line);border-radius:14px;padding:12px;background:var(--card);font-size:16px}

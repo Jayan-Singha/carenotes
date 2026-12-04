@@ -75,6 +75,45 @@ for (const width of [360, 390]) {
   if (saved < 1) problems.push(`${width}px: report was not saved`);
   await ctx.close();
 }
+
+// Cloud flow with a pretend cloud: manager signs up and makes a team, invites a carer, carer joins and syncs.
+{
+  const width = 360;
+  const ctx = await browser.newContext({ viewport: { width, height: 760 }, isMobile: true, hasTouch: true });
+  await ctx.addInitScript({ path: fileURLToPath(new URL('./fake-cloud.js', import.meta.url)) });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => problems.push(`cloud page error: ${e.message}`));
+  page.on('console', (m) => m.type() === 'error' && problems.push(`cloud console: ${m.text()}`));
+  const check = async (screen) => { for (const p of await overflow(page)) problems.push(`${width}px ${screen}: ${p}`); };
+  const act = (a, id) => page.click(id ? `[data-act="${a}"][data-id="${id}"]` : `[data-act="${a}"]`);
+  const cloud = () => page.evaluate(() => JSON.parse(sessionStorage.getItem('fake-cloud')));
+
+  await page.goto(BASE); await act('auth', 'signup'); await check('create account');
+  await act('signup'); await page.waitForSelector('[role=alert]'); // empty form is refused
+  await page.fill('[data-f=name]', 'Anita'); await page.fill('[data-f=email]', 'anita@example.com'); await page.fill('[data-f=pw]', 'sample-pass-1');
+  await act('signup'); await page.waitForSelector('[data-act=teamnew]'); await check('join a team');
+  await page.fill('[data-f=teamname]', 'Sample team'); await act('teamnew');
+  await page.waitForSelector('.topstrip.cloud'); await page.waitForFunction(() => document.querySelector('.topstrip span').textContent.includes('saved'));
+  let c = await cloud();
+  if (!c.records.some((r) => r.kind === 'setup')) problems.push('cloud: manager did not send the team setup');
+  if (c.records.length < 20) problems.push(`cloud: only ${c.records.length} records sent`);
+  await page.click('[data-tab=me]'); await check('me signed in'); await act('people'); await page.waitForSelector('[data-chip=irole]'); await check('people');
+  await page.fill('[data-f=iname]', 'Priya'); await page.fill('[data-f=iemail]', 'Priya@Example.com'); await page.click('[data-chip=irole][data-v=Carer]');
+  await act('invite'); await page.waitForSelector('[data-act=uninvite]'); await check('people with invite');
+  await act('back'); await act('signout'); await act('signout'); await page.waitForSelector('[data-act=auth][data-id=signup]');
+  await act('auth', 'signup');
+  await page.fill('[data-f=name]', 'Priya'); await page.fill('[data-f=email]', 'priya@example.com'); await page.fill('[data-f=pw]', 'sample-pass-2');
+  await act('signup'); await page.waitForSelector('[data-tab=c-today]');
+  await page.waitForFunction(() => document.querySelector('.topstrip span').textContent.includes('saved'));
+  const before = (await cloud()).records.length;
+  await act('form', 'water'); await page.click('[data-chip="amt"][data-v="250 ml"]'); await act('save', 'water');
+  await page.waitForFunction((n) => JSON.parse(sessionStorage.getItem('fake-cloud')).records.length > n, before, { timeout: 8000 }).catch(() => problems.push('cloud: carer log was not sent'));
+  c = await cloud();
+  const mine = c.records.filter((r) => r.kind === 'log' && r.data.by === 'Priya' && r.data.type === 'water');
+  if (!mine.length) problems.push('cloud: carer water log missing');
+  if (c.members.find((m) => m.name === 'Priya')?.role !== 'carer') problems.push('cloud: carer did not join from the invite');
+  await ctx.close();
+}
 await browser.close();
 server.close();
 

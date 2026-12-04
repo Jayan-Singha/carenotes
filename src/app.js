@@ -7,6 +7,8 @@ import { SHIFTS, LANGUAGES, shiftBaseName, extensionFor, todayLocal } from './li
 import { CHECKLIST, missingItems, answerText, isAlert } from './lib/checklist.js';
 import { weeklyCheck } from './lib/checks.js';
 import { toCsv } from './lib/csv.js';
+import { cloudOn, getApi, friendly } from './cloud.js';
+import { createSyncer, loadCloudState, saveCloudState } from './syncer.js';
 import { METRICS, weeklySeries, compareHalves, trendSentence, sampleHistory } from './lib/trends.js';
 {
 const IC={
@@ -230,7 +232,8 @@ function noteText(n){return[`CareNotes shift note: ${C(n.client).name}`,`${n.dat
 function download(blob,name){const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(blob),download:name});document.body.append(a);a.click();a.remove()}
 async function hydrate(){for(const el of app.querySelectorAll('[data-media]')){const n=D.reports.find(x=>x.id===el.dataset.media)||D.notes.find(x=>x.id===el.dataset.media);if(!n?.media)continue;
  let m;try{m=await db.getNote(n.id)}catch{}const box=el.querySelector('.mbox');if(!box)continue;
- if(!m){box.innerHTML='<p class="meta">Recordings are on the phone that made this note.</p>';continue}
+ if(!m&&CS.team&&cloudOn()){box.innerHTML='<p class="meta">Loading recordings…</p>';try{const api=await getApi(),get=f=>f?api.download(CS.team.id,f).catch(()=>null):null;const[a,v]=await Promise.all([get(n.audioFile),get(n.videoFile)]);if(a||v){m={id:n.id,audioBlob:a,videoBlob:v};db.putNote(m).catch(()=>{})}}catch{}}
+ if(!m){box.innerHTML=`<p class="meta">${CS.team?'Recordings have not reached the cloud yet.':'Recordings are on the phone that made this note.'}</p>`;continue}
  box.innerHTML=`${m.audioBlob?`<audio controls src="${url(m.audioBlob)}"></audio>`:''}${m.videoBlob?`<video class="clip" controls playsinline src="${url(m.videoBlob)}"></video>`:''}
  <div class="dl">${m.audioBlob?`<button class="btn alt sm" data-act="dlwav" data-id="${esc(n.id)}">${ic('down')} WAV</button>`:''}${m.videoBlob?`<button class="btn alt sm" data-act="dlvid" data-id="${esc(n.id)}">${ic('down')} Video</button>`:''}<button class="btn alt sm" data-act="dltxt" data-id="${esc(n.id)}">${ic('down')} Text</button></div>`}}
 function printHtml(html,title){const p=document.getElementById('print-area');p.innerHTML=html;const old=document.title;document.title=title;window.print();document.title=old}
@@ -238,9 +241,9 @@ function printHtml(html,title){const p=document.getElementById('print-area');p.i
 const TABS={carer:[['c-today','Today','cal'],['c-log','Week','list'],['c-report','Report','mic'],['c-plan','Care plan','book'],['c-incidents','Incidents','alert']],
  family:[['f-updates','Updates','msg'],['f-plan','Care plan','book'],['f-progress','Progress','chart'],['me','Me','user']]};
 const cur=()=>st.stack[st.stack.length-1];
-function go(s){stopMedia();st.resetArm=false;st.stack.push(s);render();app.querySelector('.body')?.scrollTo(0,0)}
+function go(s){stopMedia();st.resetArm=false;st.outArm=false;st.stack.push(s);render();app.querySelector('.body')?.scrollTo(0,0)}
 function back(){stopMedia();st.stack.pop();render()}
-function tab(t){stopMedia();st.resetArm=false;st.tab=t;st.stack=[t];if(t==='c-today')D.carerAlerts.forEach(a=>a.seen=true);if(t==='f-updates')D.familyUnseen=0;render();app.querySelector('.body')?.scrollTo(0,0)}
+function tab(t){stopMedia();st.resetArm=false;st.outArm=false;st.tab=t;st.stack=[t];if(t==='c-today')D.carerAlerts.forEach(a=>a.seen=true);if(t==='f-updates')D.familyUnseen=0;render();app.querySelector('.body')?.scrollTo(0,0)}
 function setRole(r){st.role=r;st.menu=false;if(r==='family')st.client='sam';document.querySelectorAll('[data-role]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.role===r));tab(TABS[r][0][0]);
  if(r==='family'&&D.familyUnseen)push('New update for Sam');if(r==='carer'&&D.carerAlerts.some(a=>!a.seen))push('Care plan changed');}
 function toast(t){const e=app.querySelector('.toast');if(!e)return;e.textContent=t;e.classList.add('show');clearTimeout(st.toastT);st.toastT=setTimeout(()=>e.classList.remove('show'),2600)}
@@ -420,7 +423,36 @@ pdf:()=>{const inc=arr(st.draft.inc),f=st.draft.from,t=st.draft.to;const ns=inc.
  ${sz.length?'<hr><b>Seizure log</b>'+sz.map(l=>`<div>${esc(l.day)} ${fmt(l.t)}: ${esc(F.seizure.sum(l.d))}</div>`).join(''):''}
  ${inc.includes('Daily charts')?'<hr><b>Daily charts:</b> water, food, sleep, toilet and mood tables for each day':''}${!ns.length&&!is.length?'<p>No notes in these dates.</p>':''}<hr><div style="color:#55625d">Made ${new Date().toLocaleDateString('en-AU',{timeZone:'Australia/Sydney'})}</div></div>`,
  foot:`<button class="btn" data-act="pdfdone">${ic('check')} Save PDF</button>`}},
+signin:()=>({t:'Sign in',sub:'CareNotes cloud',body:`${authErr()}
+ <div class="lbl">Email</div><input type="email" data-f="email" value="${esc(st.draft.email||'')}" autocomplete="email" inputmode="email">
+ <div class="lbl">Password</div><input type="password" data-f="pw" autocomplete="current-password">
+ <button class="tl" data-act="forgot">Forgot password?</button>
+ <p class="hint">New here? <button class="tl" data-act="auth" data-id="signup">Create an account</button></p>`,foot:`<button class="btn" data-act="signin" ${st.busy?'disabled':''}>${st.busy?'Signing in…':'Sign in'}</button>`}),
+signup:()=>({t:'Create account',sub:'Use the email your manager invited',body:`${authErr()}
+ <div class="lbl">Your first name</div><input type="text" data-f="name" value="${esc(st.draft.name||'')}" autocomplete="given-name">
+ <div class="lbl">Email</div><input type="email" data-f="email" value="${esc(st.draft.email||'')}" autocomplete="email" inputmode="email">
+ <div class="lbl">Password (at least 8 characters)</div><input type="password" data-f="pw" autocomplete="new-password">
+ <p class="hint">Only people your team invites can see its notes. Starting a new team? Create an account first.</p>`,foot:`<button class="btn" data-act="signup" ${st.busy?'disabled':''}>${st.busy?'Creating…':'Create account'}</button>`}),
+checkemail:()=>({t:'Check your email',sub:esc(st.draft.email||''),body:`<div class="card"><h3>One more step</h3><p style="margin:0">We sent a link to <b>${esc(st.draft.email||'your email')}</b>. Open it on this phone, then come back and sign in.</p></div><p class="hint">Can't see it? Check junk mail.</p>`,foot:`<button class="btn" data-act="auth" data-id="signin">I've opened the link</button>`}),
+team:()=>({t:'Join a team',sub:CS.user?.email||'',body:`${authErr()}
+ <div class="card"><h3>Waiting for an invite?</h3><p style="margin:0 0 10px">Ask your manager to invite <b>${esc(CS.user?.email||'your email')}</b>, then tap Check again.</p><button class="btn alt" data-act="teamcheck">${ic('check')} Check again</button></div>
+ <div class="card"><h3>Starting a new team?</h3><p class="meta" style="margin:0 0 6px">You'll be its manager, and can invite carers and family.</p>
+ <div class="lbl">Team name</div><input type="text" data-f="teamname" value="${esc(st.draft.teamname||'')}" placeholder="e.g. CCDAS">
+ <button class="btn" style="margin-top:12px" data-act="teamnew" ${st.busy?'disabled':''}>${ic('plus')} Create team</button></div>
+ <button class="tl" data-act="signout">Sign out</button>`}),
+people:()=>{const p=st.people;return{t:'People and invites',sub:CS.team?.team||'',body:`${authErr()}
+ ${p?`<div class="sec"><h3>In the team</h3></div>${p.members.map(m=>`<div class="row"><span class="av">${esc((m.name||'?').slice(0,2).toUpperCase())}</span><span class="grow"><b>${esc(m.name)}</b><i>${esc(ROLE[m.role]||m.role)}</i></span></div>`).join('')}
+ ${p.invites.length?`<div class="sec"><h3>Invited, not joined yet</h3></div>${p.invites.map(i=>`<div class="row"><span class="grow"><b>${esc(i.name)}</b><i>${esc(i.email)} · ${esc(ROLE[i.role]||i.role)}</i></span><button class="tl" data-act="uninvite" data-id="${esc(i.id)}">Cancel</button></div>`).join('')}`:''}`:'<p class="hint">Loading…</p>'}
+ <div class="card"><h3>Invite someone</h3>
+ <div class="lbl">First name</div><input type="text" data-f="iname" value="${esc(st.draft.iname||'')}">
+ <div class="lbl">Email</div><input type="email" data-f="iemail" value="${esc(st.draft.iemail||'')}" inputmode="email">
+ <div class="lbl">Role</div>${chips('irole',['Carer','Family','Manager'])}
+ <button class="btn" style="margin-top:12px" data-act="invite" ${st.busy?'disabled':''}>${ic('plus')} Add invite</button>
+ <p class="hint" style="margin-top:8px">Then send them the app link. They create an account with that email and join straight away.</p></div>
+ ${st.inviteNote?`<div class="card soft"><p style="margin:0">${st.inviteNote}</p></div>`:''}`}},
+newpw:()=>({t:'Change password',body:`${authErr()}<div class="lbl">New password (at least 8 characters)</div><input type="password" data-f="pw" autocomplete="new-password">`,foot:`<button class="btn" data-act="setpw">${ic('check')} Save password</button>`}),
 me:()=>{const fam=st.role==='family';st.draft.melang??=D.me.lang;return{t:'Me',sub:fam?"Anita · Sam's mum · manager rights":`${D.me.name} · Carer, CCDAS`,body:`
+ ${cloudCard()}
  ${fam?'':`<div class="card"><h3>About you</h3><div class="lbl">Your first name</div><input type="text" data-f="mename" value="${esc(st.draft.mename??D.me.name)}" autocomplete="given-name">
  <div class="lbl">Language you speak your notes in</div>${chips('melang',LANGUAGES)}<button class="btn sm" style="margin-top:10px" data-act="mesave">${ic('check')} Save</button></div>`}
  <div class="card">
@@ -431,9 +463,9 @@ me:()=>{const fam=st.role==='family';st.draft.melang??=D.me.lang;return{t:'Me',s
  <button class="row" data-go="f-incidents">${ic('alert')}<span class="grow"><b>All incidents</b><i>Open and closed</i></span>${ic('next')}</button>
  <button class="row" data-go="provider">${ic('users')}<span class="grow"><b>Team and settings</b><i>Manager rights</i></span>${ic('next')}</button>`:''}
  <div class="card"><h3>Install on your phone</h3><p class="meta" style="margin:0">iPhone: Safari, Share, Add to Home Screen.<br>Android: Chrome, menu, Install app.</p></div>
- <p class="small mute">Everything is saved on this phone only for now. People and notes in the sample are made up.</p>
+ <p class="small mute">${CS.team?`Saved on this phone and in ${esc(CS.team.team)}'s cloud.`:'Everything is saved on this phone only.'} People and notes in the sample are made up.</p>
  <button class="btn alt red" data-act="reset">${st.resetArm?'Tap again to delete everything':'Delete all data on this phone'}</button>
- <p class="small mute" style="text-align:center">CareNotes by CCDAS · version 0.3.0</p>`}},
+ <p class="small mute" style="text-align:center">CareNotes by CCDAS · version 0.5.0</p>`}},
 'f-incidents':()=>({t:'All incidents',sub:'Sam',body:D.incidents.filter(i=>i.client==='sam').map(incCard).join('')}),
 provider:()=>({t:'Team and settings',sub:'Manager rights',body:`<div class="lbl">Sam's team</div>${D.team.map(m=>`<div class="row"><span class="av">${m.n.slice(0,2).toUpperCase()}</span><span class="grow"><b>${m.n}</b><i>${m.r}</i></span></div>`).join('')}
  <div class="card"><div class="switch"><span>Incident reminders<br><span class="small mute">24 hour and 5 day, for registered providers</span></span><button class="tg" role="switch" aria-checked="${D.remind}" data-act="remind" aria-label="Incident reminders"></button></div></div>
@@ -461,9 +493,11 @@ function szScreen(){const c=CC(),z=st.sz;st.cf=[];let top;
 /* ---------- render ---------- */
 let tick=null;
 function render(){
+ if(!st.role&&st.auth){const s=S[st.auth]();app.innerHTML=`<div class="hd"><button class="ib" data-act="authback" aria-label="Back">${ic('back')}</button><h2>${esc(s.t)}${s.sub?`<small>${esc(s.sub)}</small>`:''}</h2></div><div class="body">${s.body}</div>${s.foot?`<div class="foot">${s.foot}</div>`:''}<div class="toast" role="status"></div>`;strip();return}
  if(!st.role){app.innerHTML=`<div class="welcome"><div class="mark">C</div><h1>CareNotes</h1><p class="mute" style="margin:0">by CCDAS</p><div class="feats"><span>Quick logs</span><span>Seizure timer</span><span>Voice reports</span><span>Family updates</span></div><p>Who are you today?</p>
  <button class="btn" data-role-pick="carer">${ic('users')} I'm a carer (${esc(D.me.name)})</button><button class="btn alt" data-role-pick="family">${ic('heart')} I'm family (Anita)</button>
- <p class="small mute">Sample people and notes are made up. Switch any time at the top.</p></div>`;persist();return}
+ ${cloudOn()?`<div class="or"><span>or use your team's account</span></div><button class="btn" data-act="auth" data-id="signin">${ic('user')} Sign in</button><button class="btn alt" data-act="auth" data-id="signup">${ic('plus')} Create account</button>`:''}
+ <p class="small mute">Sample people and notes are made up. Switch any time at the top.</p></div>`;persist();strip();return}
  const [k,arg]=cur().split(':');const s=S[k](arg);const isTab=st.stack.length===1;
  const badge=t=>t==='c-today'&&D.carerAlerts.some(a=>!a.seen)?`<span class="badge tbadge">${D.carerAlerts.filter(a=>!a.seen).length}</span>`:t==='f-updates'&&D.familyUnseen?`<span class="badge">${D.familyUnseen}</span>`:'';
  const lead=!isTab?`<button class="ib" data-act="back" aria-label="Back">${ic('back')}</button>`:(st.role==='carer'?`<button class="ib" data-act="menu" aria-label="Clients and menu">${ic('menu')}</button>`:'');
@@ -474,7 +508,7 @@ function render(){
  ${st.menu?drawer():''}<div class="toast" role="status"></div>`;
  const run=k==='form'&&arg==='seizure'&&st.sz&&st.sz.run;
  if(run&&!tick){tick=setInterval(updT,250)}if(!run&&tick){clearInterval(tick);tick=null}if(run)updT();
- persist();hydrate();
+ persist();hydrate();strip();
 }
 function updT(){const e=document.getElementById('szt');if(!e||!st.sz)return;const sec=Math.floor((Date.now()-st.sz.start)/1000);e.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
  const w=document.getElementById('szw');if(sec>=300&&w&&!w.dataset.on){w.dataset.on=1;w.innerHTML='<b>Over 5 minutes.</b> Give midazolam as per the plan and call 000 now.'}}
@@ -490,6 +524,26 @@ const A={
 back,
 menu:()=>{st.menu=!st.menu;render()},
 pick:id=>{st.client=id;st.day=TODAY;st.menu=false;st.filter='All';tab('c-today');toast(`Now viewing ${C(id).first}`)},
+auth:id=>{saveFields();st.authErr='';st.draft.pw='';if(st.role)go(id);else{st.auth=id;render()}},
+authback:()=>{st.auth=null;st.authErr='';render()},
+signin:async()=>{saveFields();const{email='',pw=''}=st.draft;if(!email.includes('@')||!pw){authFail('Enter your email and password.');return}
+ await busy(async()=>{const api=await getApi();const u=await api.signIn({email:email.trim(),password:pw});st.draft={};await afterSignIn(u)})},
+signup:async()=>{saveFields();const{name='',email='',pw=''}=st.draft;if(!name.trim()){authFail('Enter your first name.');return}if(!email.includes('@')){authFail('Enter your email.');return}if(pw.length<8){authFail('Use a password of at least 8 characters.');return}
+ await busy(async()=>{const api=await getApi();const r=await api.signUp({name:name.trim(),email:email.trim(),password:pw});st.draft={email:email.trim()};if(r.needsConfirm)openAuth('checkemail');else await afterSignIn(r.user)})},
+forgot:async()=>{saveFields();const email=(st.draft.email||'').trim();if(!email.includes('@')){authFail('Type your email first, then tap Forgot password.');return}
+ await busy(async()=>{const api=await getApi();await api.resetPassword(email);toast('Reset link sent. Check your email.')})},
+teamcheck:()=>busy(async()=>{await afterSignIn(CS.user);if(!CS.team)authFail('No invite yet for '+CS.user.email+'.')}),
+teamnew:async()=>{saveFields();const n=(st.draft.teamname||'').trim();if(!n){authFail('Give the team a name.');return}
+ await busy(async()=>{const api=await getApi();await api.createTeam(n);st.draft={};await afterSignIn(CS.user)})},
+people:()=>{go('people');loadPeople()},
+invite:async()=>{saveFields();const d=st.draft,name=(d.iname||'').trim(),email=(d.iemail||'').trim().toLowerCase(),role={Carer:'carer',Family:'family',Manager:'manager'}[d.irole];
+ if(!name||!email.includes('@')||!role){authFail('Add a name, an email and a role.');return}
+ await busy(async()=>{const api=await getApi();await api.invite(CS.team.id,{email,name,role});st.inviteNote=`Invite added for <b>${esc(name)}</b>. Send them this link and ask them to create an account with <b>${esc(email)}</b>:<br><span class="mono">${esc(location.href.split('#')[0].split('?')[0])}</span>`;d.iname=d.iemail='';d.irole=undefined;await loadPeople()})},
+uninvite:id=>busy(async()=>{const api=await getApi();await api.cancelInvite(id);await loadPeople()}),
+syncnow:()=>{SY?.sync()},
+setpw:async()=>{saveFields();const pw=st.draft.pw||'';if(pw.length<8){authFail('Use a password of at least 8 characters.');return}await busy(async()=>{const api=await getApi();await api.setPassword(pw);st.draft={};back();toast('Password changed')})},
+signout:async()=>{if(!st.outArm){st.outArm=true;render();return}SY?.stop();try{const api=await getApi();await api.signOut()}catch{}
+ try{localStorage.removeItem(KEY);localStorage.removeItem('carenotes-cloud-v1');localStorage.setItem(UIKEY,JSON.stringify({fs:st.fs,dark:st.dark}));await db.clearNotes()}catch{}lastSaved='';location.reload()},
 trange:id=>{st.trange=+id;const y=app.querySelector('.body').scrollTop;render();app.querySelector('.body').scrollTop=y},
 mgo:id=>{st.menu=false;go(id)},
 form:t=>openForm(t),
@@ -582,8 +636,34 @@ const KEY='carenotes-data-v2',UIKEY='carenotes-ui-v1';
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.v===1)Object.assign(D,s.D)}catch{}
 if(!D.reports)D.reports=[];
 if(D.shiftDay!==TODAY){D.shift={};D.done={};D.shiftType={};D.shiftDay=TODAY}
+/* ---------- cloud: accounts, teams and sync ---------- */
+const CS=loadCloudState();let SY=null;st.sync={text:'',kind:''};
+const ROLE={manager:'Manager',family:'Family (manager rights)',carer:'Carer'};
+const isAdmin=()=>['manager','family'].includes(CS.team?.role);
+const authErr=()=>st.authErr?`<p class="hint warnline" role="alert">${esc(st.authErr)}</p>`:'';
+function authFail(m){st.authErr=m;render()}
+function openAuth(id){st.authErr='';if(st.role){st.stack=[st.stack[0]||st.tab,id];render()}else{st.auth=id;render()}}
+async function busy(fn){st.busy=true;st.authErr='';render();try{await fn()}catch(e){st.authErr=friendly(e)}finally{st.busy=false;render()}}
+async function loadPeople(){try{const api=await getApi();st.people=await api.people(CS.team.id)}catch(e){st.authErr=friendly(e)}render()}
+async function afterSignIn(user){if(!user)return;CS.user=user;const api=await getApi();const teams=await api.teams();
+ const t=teams.find(x=>x.id===CS.team?.id)||teams[0];
+ if(!t){CS.team=null;saveCloudState(CS);openAuth('team');return}
+ if(CS.team?.id!==t.id){CS.loaded=false;CS.since=null;CS.sent={};CS.media={}}
+ CS.team=t;saveCloudState(CS);startSync();
+ st.auth=null;if(t.role==='carer')D.me.name=t.name;setRole(t.role==='carer'?'carer':'family');toast(`Signed in to ${t.team}`)}
+function startSync(){SY?.stop();SY=createSyncer({D,cs:CS,onChange:()=>{const b=app.querySelector('.body'),y=b?.scrollTop;render();const b2=app.querySelector('.body');if(b2&&y)b2.scrollTop=y},onStatus:(text,kind)=>{st.sync={text,kind};strip();const e=app.querySelector('.syncline');if(e){e.textContent=text;e.className='syncline '+kind}}});SY.start()}
+function cloudCard(){if(!cloudOn())return`<div class="card"><h3>Cloud</h3><p class="meta" style="margin:0">Not switched on yet. Everything stays on this phone.</p></div>`;
+ if(!CS.user||!CS.team)return`<div class="card"><h3>Cloud</h3><p class="meta" style="margin:0 0 10px">Sign in so your notes are backed up and shared with your team.</p><button class="btn" data-act="auth" data-id="${CS.user?'team':'signin'}">${ic('user')} ${CS.user?'Join a team':'Sign in'}</button></div>`;
+ const n=SY?.pending()||0;
+ return`<div class="card"><h3>${esc(CS.team.team)}</h3><p style="margin:0">${esc(CS.team.name)} · ${esc(ROLE[CS.team.role]||CS.team.role)}<br><span class="meta">${esc(CS.user.email)}</span></p>
+ <p class="syncline ${esc(st.sync.kind)}">${esc(st.sync.text||(n?`${n} change${n===1?'':'s'} waiting to send`:'Connecting…'))}</p>
+ <div class="dl"><button class="btn alt sm" data-act="syncnow">${ic('check')} Sync now</button>${isAdmin()?`<button class="btn alt sm" data-act="people">${ic('users')} People</button>`:''}<button class="btn alt sm" data-go="newpw">${ic('pen')} Password</button></div>
+ <button class="tl" data-act="signout">${st.outArm?'Tap again: sign out and clear this phone':'Sign out'}</button></div>`}
+function strip(){const t=document.querySelector('.topstrip');if(!t)return;const on=!!CS.team;t.classList.toggle('cloud',on);
+ const sp=t.querySelector('span');if(sp)sp.textContent=on?`${CS.team.team} · ${st.sync.kind==='ok'?'saved':st.sync.kind==='wait'?'offline':st.sync.kind==='warn'?'check sync':'syncing'}`:'Sample data · view as'}
+let lastSaved='';
 function setDark(on){st.dark=on;document.documentElement.dataset.theme=on?'dark':'light';document.querySelector('[data-theme-toggle]')?.setAttribute('aria-pressed',on);persist()}
-function persist(){try{localStorage.setItem(KEY,JSON.stringify({v:1,D}));localStorage.setItem(UIKEY,JSON.stringify({role:st.role,client:st.client,fs:st.fs,dark:st.dark}))}catch{}}
+function persist(){try{const j=JSON.stringify({v:1,D});if(j!==lastSaved){if(lastSaved)SY?.soon();lastSaved=j}localStorage.setItem(KEY,j);localStorage.setItem(UIKEY,JSON.stringify({role:st.role,client:st.client,fs:st.fs,dark:st.dark}))}catch{}}
 document.addEventListener('click',e=>{
  if(e.target.closest('[data-theme-toggle]')){setDark(!st.dark);render();return}
  const r=e.target.closest('[data-role],[data-role-pick]');if(r){setRole(r.dataset.role||r.dataset.rolePick);return}
@@ -602,6 +682,7 @@ app.addEventListener('input',e=>{const f=e.target.dataset.f;if(!f)return;st.draf
 app.addEventListener('change',e=>{if(e.target.type==='date'){saveFields();render()}});
 try{const u=JSON.parse(localStorage.getItem(UIKEY)||'null');if(u){st.fs=u.fs||17;st.dark=!!u.dark;app.style.setProperty('--fs',st.fs+'px');setDark(!!u.dark);if(u.client&&C(u.client))st.client=u.client;if(u.role){setRole(u.role)}}}catch{}
 if(!st.role)render();
+if(cloudOn())(async()=>{try{const api=await getApi();const u=await api.session();if(!u){if(CS.user){CS.user=null;CS.team=null;saveCloudState(CS)}return}CS.user=u;if(CS.team){startSync();setRole(CS.team.role==='carer'?'carer':'family');api.teams().then(ts=>{const t=ts.find(x=>x.id===CS.team.id);if(t){CS.team=t;saveCloudState(CS);strip()}}).catch(()=>{})}else await afterSignIn(u)}catch{}})();
 askPersistentStorage();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 }
