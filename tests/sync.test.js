@@ -66,3 +66,10 @@ test('clearForTeam and latest', () => {
   assert.equal(latest([{ updated_at: '2026-12-04T01:00:00Z' }, { updated_at: '2026-12-04T03:00:00Z' }], null), '2026-12-04T03:00:00Z');
   assert.equal(latest([], 'x'), 'x');
 });
+
+test('removed items go to the cloud as deleted rows', () => {
+  const D = sample(); D.deleted = [{ id: 'n9', kind: 'note' }, { id: 'bad', kind: 'nope' }];
+  const r = toRows(D).filter((x) => x.deleted);
+  assert.deepEqual(r.map((x) => x.id), ['n9']);
+  assert.equal(r[0].kind, 'note');
+});

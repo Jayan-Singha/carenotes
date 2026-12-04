@@ -50,6 +50,9 @@ export function toRows(D, { includeSetup = false } = {}) {
       rows.push({ id: item.id, kind, client: item.client ?? item.c ?? null, day: isDay(item.day), data: item });
     }
   }
+  for (const t of D.deleted || []) {
+    if (t?.id && KINDS[Object.keys(KINDS).find((c) => KINDS[c] === t.kind)]) rows.push({ id: t.id, kind: t.kind, client: null, day: null, data: { id: t.id, deleted: true }, deleted: true });
+  }
   if (includeSetup) rows.push({ id: SETUP_ID, kind: 'setup', client: null, day: null, data: Object.fromEntries(SETUP_KEYS.map((k) => [k, D[k]])) });
   return rows;
 }
