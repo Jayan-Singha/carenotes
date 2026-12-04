@@ -314,3 +314,14 @@ input[type=email],input[type=password]{width:100%;min-height:48px;border:1.5px s
 .steps2{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
 svg.i.sm{width:18px;height:18px;vertical-align:-3px}
 .card.inst{border-color:var(--teal)}
+
+/* Setup editors */
+.srow{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.srow:last-child{border-bottom:0}
+.srow time{flex:none;width:72px;font-weight:700;color:var(--teal);font-size:15px}
+.srow i{display:block;font-style:normal;font-size:13px;color:var(--mute)}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.lbl.sm{font-size:13px;font-weight:400;margin:0 0 4px}
+input[type=number]{width:100%;border:1.5px solid var(--line);border-radius:14px;padding:12px;background:var(--card);font-size:16px;min-height:48px}
+.tl.red{color:var(--coral)}
+.emptyhero{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:28px 8px}
+.emptyhero>svg{width:44px;height:44px;color:var(--teal)}.emptyhero h3{margin:4px 0 0}.emptyhero .btn{margin-top:10px}

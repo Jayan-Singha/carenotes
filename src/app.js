@@ -150,6 +150,8 @@ const F={
  note:{l:'Note',i:'pen',f:[{k:'text',l:'Note',type:'text',req:1,ph:'Anything the team or family should know'},{k:'t',l:'Time',type:'time'}],sum:d=>d.text},
  meds:{l:'Medicine',i:'pill',sum:d=>`${d.med}: ${String(d.st).toLowerCase()}${d.why?' · '+d.why:''}`},
  seizure:{l:'Seizure',i:'zap',sum:d=>`${d.type||'Seizure'}, ${d.dur}${d.rescue&&d.rescue!=='No'?' · rescue medicine given':''}`}};
+const SLOG={Water:'water',Food:'food',Medicine:'meds',Toilet:'toilet',Activity:'activity','Personal care':'care',Vitals:'vitals','End of shift':'end'};
+const rid=p=>p+'-'+Math.random().toString(36).slice(2,10);
 const TILES=['water','food','meds','toilet','sleep','activity','mood','care','seizure','vitals','goal','note'];
 const SZF=[{k:'type',l:'What kind?',o:['Tonic-clonic','Absence','Focal','Drop','Not sure']},{k:'seen',l:'What did you see?',o:['Stiffening','Jerking','Staring','Lip smacking','Wet themselves','Blue lips','Fell'],m:1},{k:'rescue',l:'Rescue medicine?',o:['No','Yes, midazolam']},{k:'after',l:'After',o:['Sleepy','Confused','Back to normal','Injured'],m:1},{k:'note',l:'Notes',type:'text',ph:'What were they doing before?'}];
 const INC=[
@@ -241,7 +243,7 @@ function printHtml(html,title){const p=document.getElementById('print-area');p.i
 const TABS={carer:[['c-today','Today','cal'],['c-log','Week','list'],['c-report','Report','mic'],['c-plan','Care plan','book'],['c-incidents','Incidents','alert']],
  family:[['f-updates','Updates','msg'],['f-plan','Care plan','book'],['f-progress','Progress','chart'],['me','Me','user']]};
 const cur=()=>st.stack[st.stack.length-1];
-function go(s){stopMedia();st.resetArm=false;st.outArm=false;st.stack.push(s);render();app.querySelector('.body')?.scrollTo(0,0)}
+function go(s){stopMedia();st.resetArm=false;st.outArm=false;st.authErr='';st.delArm=null;st.stack.push(s);render();app.querySelector('.body')?.scrollTo(0,0)}
 function back(){stopMedia();st.stack.pop();render()}
 function tab(t){stopMedia();st.resetArm=false;st.outArm=false;st.tab=t;st.stack=[t];if(t==='c-today')D.carerAlerts.forEach(a=>a.seen=true);if(t==='f-updates')D.familyUnseen=0;render();app.querySelector('.body')?.scrollTo(0,0)}
 function setRole(r){st.role=r;st.menu=false;if(r==='family')st.client='sam';document.querySelectorAll('[data-role]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.role===r));tab(TABS[r][0][0]);
@@ -409,6 +411,47 @@ pedit:id=>{const p=D.plan.find(x=>x.id===id)||{title:'',body:'',cat:'',old:[]};i
  <div class="lbl">Instruction</div><textarea data-f="pbody" placeholder="Plain words, like you'd tell a new carer.">${esc(st.draft.pbody)}</textarea>
  ${p.old.length?`<div class="lbl">Old versions (kept forever)</div>${p.old.slice().reverse().map(o=>`<div class="card"><del>${esc(o.body)}</del><div class="ver">${esc(o.by)}, ${esc(o.date)}</div></div>`).join('')}`:''}
  <p class="small mute">Saving alerts every carer on Sam's team.</p>`,foot:`<button class="btn" data-act="psave" data-id="${id}">${ic('check')} Save and alert carers</button>`}},
+/* setup: people we support, schedule, medicines, goals (family and managers) */
+pset:id=>{const c=C(id);if(!c)return S.empty();const n=k=>(D[k][id]||[]).length,pl=D.plan.filter(p=>p.client===id).length;
+ return{t:c.name,sub:'Set up for carers',body:`<div class="pills">${c.flags.map(f=>`<span class="tag sand">${esc(f)}</span>`).join('')||'<span class="meta">No needs added yet</span>'}</div>
+ ${[['cedit:'+id,'user','Details','Name, needs, water goal, usual shift'],['sedit:'+id,'clock','Daily schedule',`${n('sched')} item${n('sched')===1?'':'s'}`],['mlist:'+id,'pill','Medicines',`${n('meds')} medicine${n('meds')===1?'':'s'}`],['gedit:'+id,'target','NDIS goals',`${n('goals')} goal${n('goals')===1?'':'s'}`]].map(([g,i,b,t])=>`<button class="row" data-go="${g}">${ic(i)}<span class="grow"><b>${b}</b><i>${t}</i></span>${ic('next')}</button>`).join('')}
+ <button class="row" data-act="planfor" data-id="${esc(id)}">${ic('book')}<span class="grow"><b>Care plan</b><i>${pl} instruction${pl===1?'':'s'}</i></span>${ic('next')}</button>
+ <p class="hint">Carers see all of this, and get an alert when the care plan changes.</p>`}},
+cedit:id=>{const c=C(id)||{};if(st.draft._c!==id){st.draft={_c:id,cfirst:c.first||'',clast:(c.name||'').replace(c.first||'','').trim(),cage:c.age||'',cflags:(c.flags||[]).join(', '),cwater:c.water?String(c.water/1000)+' L':'1.5 L',cshift:c.shift||'',eAM:c.expect?.AM??'',ePM:c.expect?.PM??'',eSl:c.expect?.Sleepover??''}}st.cf=[];const d=st.draft;
+ return{t:id==='new'?'Add a person':'Details',sub:id==='new'?'Someone your team supports':c.name,body:`${authErr()}
+ <div class="two"><div><div class="lbl">First name</div><input type="text" data-f="cfirst" value="${esc(d.cfirst)}" autocomplete="off"></div><div><div class="lbl">Last name <span style="font-weight:400">(optional)</span></div><input type="text" data-f="clast" value="${esc(d.clast)}" autocomplete="off"></div></div>
+ <div class="lbl">Age <span style="font-weight:400">(optional)</span></div><input type="number" inputmode="numeric" data-f="cage" value="${esc(d.cage)}">
+ <div class="lbl">Needs carers should know at a glance <span style="font-weight:400">(comma between each)</span></div><input type="text" data-f="cflags" value="${esc(d.cflags)}" placeholder="e.g. Epilepsy, Soft food, No nuts">
+ <div class="lbl">Water goal each day</div>${chips('cwater',['1 L','1.5 L','2 L','2.5 L','3 L'])}
+ <div class="lbl">Usual shift <span style="font-weight:400">(optional)</span></div><input type="text" data-f="cshift" value="${esc(d.cshift)}" placeholder="e.g. Weekdays 2:00 to 6:00 pm">
+ <div class="lbl">Shifts expected each week <span style="font-weight:400">(for the weekly check)</span></div>
+ <div class="grid3"><div><div class="lbl sm">Morning</div><input type="number" inputmode="numeric" min="0" data-f="eAM" value="${esc(d.eAM)}"></div><div><div class="lbl sm">Afternoon</div><input type="number" inputmode="numeric" min="0" data-f="ePM" value="${esc(d.ePM)}"></div><div><div class="lbl sm">Sleepover</div><input type="number" inputmode="numeric" min="0" data-f="eSl" value="${esc(d.eSl)}"></div></div>
+ ${id!=='new'?`<button class="tl red" data-act="cdel" data-id="${esc(id)}">${st.delArm===id?'Tap again to remove '+esc(c.first):'Remove this person'}</button>`:''}`,
+ foot:`<button class="btn" data-act="csave" data-id="${esc(id)}">${ic('check')} ${id==='new'?'Add person':'Save'}</button>`}},
+sedit:id=>{const c=C(id);if(!c)return S.empty();const sch=D.sched[id]||[];st.draft.st??='';st.cf=[];
+ return{t:'Daily schedule',sub:c.name,body:`${authErr()}
+ ${sch.length?`<div class="card">${sch.map((x,k)=>`<div class="srow"><time>${fmt(x[0])}</time><span class="grow">${esc(x[1])}${x[2]?`<i>Logs as ${esc((F[x[2]]?.l)||'end of shift')}</i>`:''}</span><button class="ib" data-act="sdel" data-id="${k}" aria-label="Remove ${esc(x[1])}">${ic('x')}</button></div>`).join('')}</div>`:'<p class="empty">No schedule yet. Add the things that happen most days.</p>'}
+ <div class="card"><h3>Add to the schedule</h3>
+ <div class="two"><div><div class="lbl">Time</div><input type="time" data-f="stime" value="${esc(st.draft.stime||'')}"></div><div><div class="lbl">What happens</div><input type="text" data-f="stext" value="${esc(st.draft.stext||'')}" placeholder="e.g. Lunch"></div></div>
+ <div class="lbl">Tapping it opens <span style="font-weight:400">(optional)</span></div>${chips('stype',Object.keys(SLOG))}
+ <button class="btn" style="margin-top:12px" data-act="sadd" data-id="${esc(id)}">${ic('plus')} Add</button></div>`}},
+mlist:id=>{const c=C(id);if(!c)return S.empty();const ms=D.meds[id]||[];
+ return{t:'Medicines',sub:c.name,body:`${ms.map(m=>`<button class="row" data-go="medit:${esc(id)}|${esc(m.id)}">${ic('pill')}<span class="grow"><b>${esc(m.name)}</b><i>${esc(m.dose)} · ${esc(m.when)}</i></span>${m.prn?'<span class="tag sand">If needed</span>':''}${ic('next')}</button>`).join('')||'<p class="empty">No medicines yet.</p>'}
+ <p class="hint">Carers tick these off in Quick log, Medicine.</p>`,foot:`<button class="btn" data-go="medit:${esc(id)}|new">${ic('plus')} Add medicine</button>`}},
+medit:arg=>{const[cid,mid]=String(arg).split('|');const c=C(cid);if(!c)return S.empty();const m=(D.meds[cid]||[]).find(x=>x.id===mid)||{};
+ if(st.draft._m!==arg){st.draft={_m:arg,mname:m.name||'',mdose:m.dose||'',mwhen:m.when||'',mprn:m.prn?'Only if needed':'Every day'}}const d=st.draft;st.cf=[];
+ return{t:mid==='new'?'Add medicine':'Medicine',sub:c.name,body:`${authErr()}
+ <div class="lbl">Name</div><input type="text" data-f="mname" value="${esc(d.mname)}" placeholder="e.g. Keppra (levetiracetam)">
+ <div class="lbl">Dose</div><input type="text" data-f="mdose" value="${esc(d.mdose)}" placeholder="e.g. 500 mg tablet">
+ <div class="lbl">When</div><input type="text" data-f="mwhen" value="${esc(d.mwhen)}" placeholder="e.g. 8:00 am and 8:00 pm">
+ <div class="lbl">How often</div>${chips('mprn',['Every day','Only if needed'])}
+ <p class="hint">Copy it exactly from the pharmacy label or medication chart.</p>
+ ${mid!=='new'?`<button class="tl red" data-act="mdel" data-id="${esc(arg)}">${st.delArm===arg?'Tap again to remove':'Remove this medicine'}</button>`:''}`,
+ foot:`<button class="btn" data-act="msave" data-id="${esc(arg)}">${ic('check')} Save</button>`}},
+gedit:id=>{const c=C(id);if(!c)return S.empty();const gs=D.goals[id]||[];st.cf=[];
+ return{t:'NDIS goals',sub:c.name,body:`${gs.length?`<div class="card">${gs.map((g,k)=>`<div class="srow"><span class="grow">${esc(g)}</span><button class="ib" data-act="gdel" data-id="${k}" aria-label="Remove ${esc(g)}">${ic('x')}</button></div>`).join('')}</div>`:'<p class="empty">No goals yet. Use the goals from the NDIS plan.</p>'}
+ <div class="card"><h3>Add a goal</h3><input type="text" data-f="gtext" value="${esc(st.draft.gtext||'')}" placeholder="e.g. Catch the bus with support">
+ <button class="btn" style="margin-top:12px" data-act="gadd" data-id="${esc(id)}">${ic('plus')} Add goal</button></div><p class="hint">Carers log progress on these in Quick log, NDIS goals.</p>`}},
 'f-progress':()=>trendsScreen(),
 trends:()=>trendsScreen(),
 export:()=>{st.draft.from??=addD(TODAY,-30);st.draft.to??=TODAY;st.draft.inc??=['Shift notes','Incidents','Daily charts','Photos'];st.cf=[];
@@ -423,6 +466,7 @@ pdf:()=>{const inc=arr(st.draft.inc),f=st.draft.from,t=st.draft.to;const ns=inc.
  ${sz.length?'<hr><b>Seizure log</b>'+sz.map(l=>`<div>${esc(l.day)} ${fmt(l.t)}: ${esc(F.seizure.sum(l.d))}</div>`).join(''):''}
  ${inc.includes('Daily charts')?'<hr><b>Daily charts:</b> water, food, sleep, toilet and mood tables for each day':''}${!ns.length&&!is.length?'<p>No notes in these dates.</p>':''}<hr><div style="color:#55625d">Made ${new Date().toLocaleDateString('en-AU',{timeZone:'Australia/Sydney'})}</div></div>`,
  foot:`<button class="btn" data-act="pdfdone">${ic('check')} Save PDF</button>`}},
+empty:()=>({t:'CareNotes',body:`<div class="emptyhero">${ic('users')}<h3>No one added yet</h3><p class="meta">${canEdit()?'Add the person your team supports. Then add their schedule, medicines and care plan, and invite carers.':'Your team hasn\'t added anyone yet. Ask your family contact or manager to add the person you support.'}</p>${canEdit()?`<button class="btn" data-go="cedit:new">${ic('plus')} Add a person</button>`:''}</div>`}),
 howto:()=>({t:'Put it on your phone',sub:'Like a real app, free',body:installCard()}),
 signin:()=>({t:'Sign in',sub:'CareNotes cloud',body:`${authErr()}
  <div class="lbl">Email</div><input type="email" data-f="email" value="${esc(st.draft.email||'')}" autocomplete="email" inputmode="email">
@@ -459,7 +503,8 @@ me:()=>{const fam=st.role==='family';st.draft.melang??=D.me.lang;return{t:'Me',s
  <div class="card">
  <div class="switch"><span>Larger text</span><button class="tg" role="switch" aria-checked="${st.fs>17}" data-act="fs" aria-label="Larger text"></button></div>
  <div class="switch"><span>Dark mode</span><button class="tg" role="switch" aria-checked="${st.dark}" data-act="dark" aria-label="Dark mode"></button></div></div>
- ${fam?`<button class="row" data-go="export">${ic('file')}<span class="grow"><b>Export PDF</b><i>For NDIS reviews</i></span>${ic('next')}</button>
+ ${fam?`<div class="sec"><h3>People we support</h3><button class="tl" data-go="cedit:new">${ic('plus')} Add</button></div>${D.clients.map(c=>`<button class="row" data-go="pset:${esc(c.id)}"><span class="av">${esc(c.ini)}</span><span class="grow"><b>${esc(c.name)}</b><i>${(D.sched[c.id]||[]).length} schedule · ${(D.meds[c.id]||[]).length} medicines · ${D.plan.filter(p=>p.client===c.id).length} care plan</i></span>${ic('next')}</button>`).join('')||'<p class="empty">No one yet.</p>'}
+ <button class="row" data-go="export">${ic('file')}<span class="grow"><b>Export PDF</b><i>For NDIS reviews</i></span>${ic('next')}</button>
  <button class="row" data-go="c-report">${ic('mic')}<span class="grow"><b>Shift reports</b><i>Voice notes, videos and weekly check</i></span>${ic('next')}</button>
  <button class="row" data-go="f-incidents">${ic('alert')}<span class="grow"><b>All incidents</b><i>Open and closed</i></span>${ic('next')}</button>
  <button class="row" data-go="provider">${ic('users')}<span class="grow"><b>Team and settings</b><i>Manager rights</i></span>${ic('next')}</button>`:''}
@@ -493,13 +538,15 @@ function szScreen(){const c=CC(),z=st.sz;st.cf=[];let top;
 
 /* ---------- render ---------- */
 let tick=null;
+const NOCLIENT=new Set(['me','people','cedit','newpw','howto','team','signin','signup','checkemail','empty']);
 function render(){
  if(!st.role&&st.auth){const s=S[st.auth]();app.innerHTML=`<div class="hd"><button class="ib" data-act="authback" aria-label="Back">${ic('back')}</button><h2>${esc(s.t)}${s.sub?`<small>${esc(s.sub)}</small>`:''}</h2></div><div class="body">${s.body}</div>${s.foot?`<div class="foot">${s.foot}</div>`:''}<div class="toast" role="status"></div>`;strip();return}
  if(!st.role){app.innerHTML=`<div class="welcome"><div class="mark">C</div><h1>CareNotes</h1><p class="mute" style="margin:0">by CCDAS</p><div class="feats"><span>Quick logs</span><span>Seizure timer</span><span>Voice reports</span><span>Family updates</span></div>${standalone()?'':`<button class="tl" data-act="${installEvt?'install':'howinstall'}">${ic('down')} ${installEvt?'Install the app':'How to put it on your home screen'}</button>`}<p>Who are you today?</p>
  <button class="btn" data-role-pick="carer">${ic('users')} I'm a carer (${esc(D.me.name)})</button><button class="btn alt" data-role-pick="family">${ic('heart')} I'm family (Anita)</button>
  ${cloudOn()?`<div class="or"><span>or use your team's account</span></div><button class="btn" data-act="auth" data-id="signin">${ic('user')} Sign in</button><button class="btn alt" data-act="auth" data-id="signup">${ic('plus')} Create account</button>`:''}
  <p class="small mute">Sample people and notes are made up. Switch any time at the top.</p></div>`;persist();strip();return}
- const [k,arg]=cur().split(':');const s=S[k](arg);const isTab=st.stack.length===1;
+ if(!C(st.client))st.client=D.clients[0]?.id||'';
+ const [k0,arg]=cur().split(':');const k=!D.clients.length&&!NOCLIENT.has(k0)?'empty':k0;const s=S[k](arg);const isTab=st.stack.length===1;
  const badge=t=>t==='c-today'&&D.carerAlerts.some(a=>!a.seen)?`<span class="badge tbadge">${D.carerAlerts.filter(a=>!a.seen).length}</span>`:t==='f-updates'&&D.familyUnseen?`<span class="badge">${D.familyUnseen}</span>`:'';
  const lead=!isTab?`<button class="ib" data-act="back" aria-label="Back">${ic('back')}</button>`:(st.role==='carer'?`<button class="ib" data-act="menu" aria-label="Clients and menu">${ic('menu')}</button>`:'');
  app.innerHTML=`<div class="push" role="status"><span class="logo">C</span><span><b></b><br><span class="small mute">CareNotes · now</span></span></div>
@@ -547,6 +594,22 @@ signout:async()=>{if(!st.outArm){st.outArm=true;render();return}SY?.stop();try{c
  try{localStorage.removeItem(KEY);localStorage.removeItem('carenotes-cloud-v1');localStorage.setItem(UIKEY,JSON.stringify({fs:st.fs,dark:st.dark}));await db.clearNotes()}catch{}lastSaved='';location.reload()},
 howinstall:()=>{st.auth='howto';render()},
 install:async()=>{if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch{}installEvt=null;render()},
+planfor:id=>{st.client=id;go('f-plan')},
+csave:id=>{saveFields();const d=st.draft,first=String(d.cfirst||'').trim();if(!first){authFail('Add a first name.');return}
+ const last=String(d.clast||'').trim(),flags=String(d.cflags||'').split(',').map(x=>x.trim()).filter(Boolean),num=v=>{const n=parseInt(v,10);return Number.isFinite(n)&&n>=0?n:0};
+ const fields={first,name:last?`${first} ${last}`:first,ini:(first[0]+(last[0]||first[1]||'')).toUpperCase(),age:d.cage?num(d.cage):'',flags,water:Math.round(parseFloat(d.cwater||'1.5')*1000),shift:String(d.cshift||'').trim(),expect:{AM:num(d.eAM),PM:num(d.ePM),Sleepover:num(d.eSl)}};
+ if(id==='new'){const nid=rid('c');D.clients.push({id:nid,...fields});D.sched[nid]=[];D.meds[nid]=[];D.goals[nid]=[];st.client=nid;st.draft={};st.authErr='';st.stack.pop();go('pset:'+nid);toast(`${first} added`)}
+ else{Object.assign(C(id),fields);st.draft={};back();toast('Saved')}},
+cdel:id=>{if(st.delArm!==id){st.delArm=id;render();return}st.delArm=null;const c=C(id);D.clients=D.clients.filter(x=>x.id!==id);if(st.client===id)st.client=D.clients[0]?.id||'';st.draft={};st.stack=[st.tab];render();toast(`${c?.first||'Person'} removed. Their notes are kept.`)},
+sadd:id=>{saveFields();const d=st.draft,t=d.stime,x=String(d.stext||'').trim();if(!t||!x){authFail('Add a time and what happens.');return}st.authErr='';
+ const sch=D.sched[id]||(D.sched[id]=[]);sch.push([t,x,SLOG[d.stype]||'']);sch.sort((a,b)=>a[0].localeCompare(b[0]));D.done[id]=[];st.draft={};render();toast('Added to the schedule')},
+sdel:k=>{const id=cur().split(':')[1];(D.sched[id]||[]).splice(+k,1);D.done[id]=[];render()},
+msave:arg=>{saveFields();const[cid,mid]=arg.split('|'),d=st.draft,name=String(d.mname||'').trim(),dose=String(d.mdose||'').trim(),when=String(d.mwhen||'').trim();
+ if(!name||!dose||!when){authFail('Add the name, dose and when.');return}st.authErr='';const ms=D.meds[cid]||(D.meds[cid]=[]);const m={name,dose,when,prn:d.mprn==='Only if needed'?1:0};
+ if(mid==='new')ms.push({id:rid('m'),...m});else Object.assign(ms.find(x=>x.id===mid),m);st.draft={};back();toast('Medicine saved')},
+mdel:arg=>{if(st.delArm!==arg){st.delArm=arg;render();return}st.delArm=null;const[cid,mid]=arg.split('|');D.meds[cid]=(D.meds[cid]||[]).filter(x=>x.id!==mid);st.draft={};back();toast('Medicine removed')},
+gadd:id=>{saveFields();const g=String(st.draft.gtext||'').trim();if(!g){toast('Type the goal first');return}(D.goals[id]||(D.goals[id]=[])).push(g);st.draft={};render();toast('Goal added')},
+gdel:k=>{const id=cur().split(':')[1];(D.goals[id]||[]).splice(+k,1);render()},
 trange:id=>{st.trange=+id;const y=app.querySelector('.body').scrollTop;render();app.querySelector('.body').scrollTop=y},
 mgo:id=>{st.menu=false;go(id)},
 form:t=>openForm(t),
@@ -652,6 +715,7 @@ function installCard(){if(standalone())return`<div class="card"><h3>${ic('check'
 /* ---------- cloud: accounts, teams and sync ---------- */
 const CS=loadCloudState();let SY=null;st.sync={text:'',kind:''};
 const ROLE={manager:'Manager',family:'Family (manager rights)',carer:'Carer'};
+const canEdit=()=>st.role==='family';
 const isAdmin=()=>['manager','family'].includes(CS.team?.role);
 const authErr=()=>st.authErr?`<p class="hint warnline" role="alert">${esc(st.authErr)}</p>`:'';
 function authFail(m){st.authErr=m;render()}

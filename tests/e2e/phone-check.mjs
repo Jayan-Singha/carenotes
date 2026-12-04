@@ -71,6 +71,17 @@ for (const width of [360, 390]) {
   await page.click('.topstrip [data-role=family]'); await check('family updates');
   await page.click('[data-tab=f-progress]'); await check('family trends');
   await page.click('[data-tab=me]'); await check('family me');
+  // Add a person and set them up
+  await page.click('.sec [data-go="cedit:new"]'); await check('add person');
+  await page.fill('[data-f=cfirst]', 'Alex'); await page.fill('[data-f=cflags]', 'Asthma, Gluten free'); await chip('cwater', '2 L');
+  await page.fill('[data-f=eAM]', '2'); await act('csave', 'new'); await page.waitForSelector('[data-go^="sedit:"]'); await check('person setup');
+  await page.click('[data-go^="sedit:"]'); await page.fill('[data-f=stime]', '12:30'); await page.fill('[data-f=stext]', 'Lunch'); await chip('stype', 'Food');
+  await page.click('[data-act=sadd]'); await page.waitForSelector('.srow'); await check('schedule'); await act('back');
+  await page.click('[data-go^="mlist:"]'); await page.click('.foot [data-go$="|new"]'); await page.fill('[data-f=mname]', 'Ventolin'); await page.fill('[data-f=mdose]', '2 puffs'); await page.fill('[data-f=mwhen]', 'If wheezy'); await chip('mprn', 'Only if needed');
+  await check('add medicine'); await page.click('[data-act=msave]'); await page.waitForSelector('.row .tag'); await check('medicines'); await act('back');
+  await page.click('[data-go^="gedit:"]'); await page.fill('[data-f=gtext]', 'Catch the bus with support'); await page.click('[data-act=gadd]'); await page.waitForSelector('.srow'); await check('goals'); await act('back');
+  const alex = await page.evaluate(() => { const D = JSON.parse(localStorage.getItem('carenotes-data-v2')).D; const c = D.clients.find((x) => x.first === 'Alex'); return c && { water: c.water, sched: D.sched[c.id].length, meds: D.meds[c.id].length, goals: D.goals[c.id].length, am: c.expect.AM }; });
+  if (!alex || alex.water !== 2000 || alex.sched !== 1 || alex.meds !== 1 || alex.goals !== 1 || alex.am !== 2) problems.push(`${width}px: person setup not saved (${JSON.stringify(alex)})`);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('carenotes-data-v2')).D.reports.length);
   if (saved < 1) problems.push(`${width}px: report was not saved`);
   await ctx.close();
