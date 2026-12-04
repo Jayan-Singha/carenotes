@@ -423,6 +423,7 @@ pdf:()=>{const inc=arr(st.draft.inc),f=st.draft.from,t=st.draft.to;const ns=inc.
  ${sz.length?'<hr><b>Seizure log</b>'+sz.map(l=>`<div>${esc(l.day)} ${fmt(l.t)}: ${esc(F.seizure.sum(l.d))}</div>`).join(''):''}
  ${inc.includes('Daily charts')?'<hr><b>Daily charts:</b> water, food, sleep, toilet and mood tables for each day':''}${!ns.length&&!is.length?'<p>No notes in these dates.</p>':''}<hr><div style="color:#55625d">Made ${new Date().toLocaleDateString('en-AU',{timeZone:'Australia/Sydney'})}</div></div>`,
  foot:`<button class="btn" data-act="pdfdone">${ic('check')} Save PDF</button>`}},
+howto:()=>({t:'Put it on your phone',sub:'Like a real app, free',body:installCard()}),
 signin:()=>({t:'Sign in',sub:'CareNotes cloud',body:`${authErr()}
  <div class="lbl">Email</div><input type="email" data-f="email" value="${esc(st.draft.email||'')}" autocomplete="email" inputmode="email">
  <div class="lbl">Password</div><input type="password" data-f="pw" autocomplete="current-password">
@@ -462,7 +463,7 @@ me:()=>{const fam=st.role==='family';st.draft.melang??=D.me.lang;return{t:'Me',s
  <button class="row" data-go="c-report">${ic('mic')}<span class="grow"><b>Shift reports</b><i>Voice notes, videos and weekly check</i></span>${ic('next')}</button>
  <button class="row" data-go="f-incidents">${ic('alert')}<span class="grow"><b>All incidents</b><i>Open and closed</i></span>${ic('next')}</button>
  <button class="row" data-go="provider">${ic('users')}<span class="grow"><b>Team and settings</b><i>Manager rights</i></span>${ic('next')}</button>`:''}
- <div class="card"><h3>Install on your phone</h3><p class="meta" style="margin:0">iPhone: Safari, Share, Add to Home Screen.<br>Android: Chrome, menu, Install app.</p></div>
+ ${installCard()}
  <p class="small mute">${CS.team?`Saved on this phone and in ${esc(CS.team.team)}'s cloud.`:'Everything is saved on this phone only.'} People and notes in the sample are made up.</p>
  <button class="btn alt red" data-act="reset">${st.resetArm?'Tap again to delete everything':'Delete all data on this phone'}</button>
  <p class="small mute" style="text-align:center">CareNotes by CCDAS · version 0.5.0</p>`}},
@@ -494,7 +495,7 @@ function szScreen(){const c=CC(),z=st.sz;st.cf=[];let top;
 let tick=null;
 function render(){
  if(!st.role&&st.auth){const s=S[st.auth]();app.innerHTML=`<div class="hd"><button class="ib" data-act="authback" aria-label="Back">${ic('back')}</button><h2>${esc(s.t)}${s.sub?`<small>${esc(s.sub)}</small>`:''}</h2></div><div class="body">${s.body}</div>${s.foot?`<div class="foot">${s.foot}</div>`:''}<div class="toast" role="status"></div>`;strip();return}
- if(!st.role){app.innerHTML=`<div class="welcome"><div class="mark">C</div><h1>CareNotes</h1><p class="mute" style="margin:0">by CCDAS</p><div class="feats"><span>Quick logs</span><span>Seizure timer</span><span>Voice reports</span><span>Family updates</span></div><p>Who are you today?</p>
+ if(!st.role){app.innerHTML=`<div class="welcome"><div class="mark">C</div><h1>CareNotes</h1><p class="mute" style="margin:0">by CCDAS</p><div class="feats"><span>Quick logs</span><span>Seizure timer</span><span>Voice reports</span><span>Family updates</span></div>${standalone()?'':`<button class="tl" data-act="${installEvt?'install':'howinstall'}">${ic('down')} ${installEvt?'Install the app':'How to put it on your home screen'}</button>`}<p>Who are you today?</p>
  <button class="btn" data-role-pick="carer">${ic('users')} I'm a carer (${esc(D.me.name)})</button><button class="btn alt" data-role-pick="family">${ic('heart')} I'm family (Anita)</button>
  ${cloudOn()?`<div class="or"><span>or use your team's account</span></div><button class="btn" data-act="auth" data-id="signin">${ic('user')} Sign in</button><button class="btn alt" data-act="auth" data-id="signup">${ic('plus')} Create account</button>`:''}
  <p class="small mute">Sample people and notes are made up. Switch any time at the top.</p></div>`;persist();strip();return}
@@ -544,6 +545,8 @@ syncnow:()=>{SY?.sync()},
 setpw:async()=>{saveFields();const pw=st.draft.pw||'';if(pw.length<8){authFail('Use a password of at least 8 characters.');return}await busy(async()=>{const api=await getApi();await api.setPassword(pw);st.draft={};back();toast('Password changed')})},
 signout:async()=>{if(!st.outArm){st.outArm=true;render();return}SY?.stop();try{const api=await getApi();await api.signOut()}catch{}
  try{localStorage.removeItem(KEY);localStorage.removeItem('carenotes-cloud-v1');localStorage.setItem(UIKEY,JSON.stringify({fs:st.fs,dark:st.dark}));await db.clearNotes()}catch{}lastSaved='';location.reload()},
+howinstall:()=>{st.auth='howto';render()},
+install:async()=>{if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch{}installEvt=null;render()},
 trange:id=>{st.trange=+id;const y=app.querySelector('.body').scrollTop;render();app.querySelector('.body').scrollTop=y},
 mgo:id=>{st.menu=false;go(id)},
 form:t=>openForm(t),
@@ -636,6 +639,16 @@ const KEY='carenotes-data-v2',UIKEY='carenotes-ui-v1';
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.v===1)Object.assign(D,s.D)}catch{}
 if(!D.reports)D.reports=[];
 if(D.shiftDay!==TODAY){D.shift={};D.done={};D.shiftType={};D.shiftDay=TODAY}
+/* ---------- install as an app ---------- */
+let installEvt=null;
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;if(!st.role)render()});
+addEventListener('appinstalled',()=>{installEvt=null;toast('CareNotes is on your home screen');render()});
+function installCard(){if(standalone())return`<div class="card"><h3>${ic('check')} Installed</h3><p class="meta" style="margin:0">You're using CareNotes as an app.</p></div>`;
+ if(installEvt)return`<div class="card inst"><h3>Install CareNotes</h3><p class="meta" style="margin:0 0 10px">Adds an icon to your home screen. Opens full screen and works with no signal.</p><button class="btn" data-act="install">${ic('down')} Install app</button></div>`;
+ if(isIOS())return`<div class="card inst"><h3>Install CareNotes</h3><ol class="steps2"><li>Open this page in <b>Safari</b></li><li>Tap <b>Share</b> <svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg> at the bottom</li><li>Tap <b>Add to Home Screen</b>, then <b>Add</b></li></ol></div>`;
+ return`<div class="card inst"><h3>Install CareNotes</h3><ol class="steps2"><li>Open this page in <b>Chrome</b></li><li>Tap the <b>⋮</b> menu</li><li>Tap <b>Add to home screen</b> or <b>Install app</b></li></ol></div>`}
 /* ---------- cloud: accounts, teams and sync ---------- */
 const CS=loadCloudState();let SY=null;st.sync={text:'',kind:''};
 const ROLE={manager:'Manager',family:'Family (manager rights)',carer:'Carer'};
