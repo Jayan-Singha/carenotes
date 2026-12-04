@@ -79,7 +79,7 @@ const F={
 const SLOG={Water:'water',Food:'food',Medicine:'meds',Toilet:'toilet',Activity:'activity','Personal care':'care',Vitals:'vitals','End of shift':'end'};
 const rid=p=>p+'-'+Math.random().toString(36).slice(2,10);
 const TILES=['water','food','meds','toilet','sleep','activity','mood','care','seizure','vitals','goal','note'];
-const SZF=[{k:'type',l:'What kind?',o:['Tonic-clonic','Absence','Focal','Drop','Not sure']},{k:'seen',l:'What did you see?',o:['Stiffening','Jerking','Staring','Lip smacking','Wet themselves','Blue lips','Fell'],m:1},{k:'rescue',l:'Rescue medicine?',o:['No','Yes, midazolam']},{k:'after',l:'After',o:['Sleepy','Confused','Back to normal','Injured'],m:1},{k:'note',l:'Notes',type:'text',ph:'What were they doing before?'}];
+const SZF=[{k:'type',l:'What kind?',o:['Tonic-clonic','Absence','Focal','Drop','Not sure']},{k:'seen',l:'What did you see?',o:['Stiffening','Jerking','Staring','Lip smacking','Wet themselves','Blue lips','Fell'],m:1},{k:'rescue',l:'Rescue medicine?',o:['No','Yes, as per the plan']},{k:'after',l:'After',o:['Sleepy','Confused','Back to normal','Injured'],m:1},{k:'note',l:'Notes',type:'text',ph:'What were they doing before?'}];
 const INC=[
  {h:'What kind?',f:[{k:'kind',l:'',o:['Fall','Injury','Seizure','Choking','Behaviour','Medication error','Missing person','Property damage','Abuse or neglect concern','Other'],req:1}]},
  {h:'When and where?',f:[{k:'t',l:'Time',type:'time'},{k:'where',l:'Where',o:['Home','Bedroom','Bathroom','Kitchen','Car','Community','Pool','School'],req:1}]},
@@ -117,8 +117,9 @@ const sumCard=(c,day=TODAY)=>{const s=summary(c,day),cl=C(c),tw=day===TODAY?' to
  <div class="r">${ic('moon')}<span>Sleep</span><em>${s.sl?esc(F.sleep.sum(s.sl.d)):'Not logged'}</em></div>
  <div class="r">${ic('zap')}<span>Seizures</span><em>${s.sz?`<b style="color:var(--coral)">${s.sz}${tw}</b>`:'None'+tw}</em></div></div>`};
 const logRow=l=>`<div class="lg"><span class="ico${l.type==='seizure'?' sz':''}">${ic(F[l.type].i)}</span><div><b>${fmt(l.t)} · ${esc(F[l.type].l)}</b><div>${esc(F[l.type].sum(l.d))}</div><span>${esc(l.by)}</span></div></div>`;
-const noteCard=n=>`<button class="note" data-go="note:${n.id}"><b>${esc(n.kind)} · ${esc(n.when)}</b><p>${esc(n.text)}</p><span class="meta">From ${esc(n.by)} (carer) · Mood ${esc(n.mood)}${n.photos?` · ${n.photos} photo${n.photos>1?'s':''}`:''}${n.replies.length?` · ${n.replies.length} repl${n.replies.length>1?'ies':'y'}`:''}${n.thanks?' · Thanked':''}</span></button>`;
-const incCard=i=>`<button class="note inc" data-go="inc:${i.id}"><b>Incident: ${esc(i.kind.toLowerCase())} · ${esc(i.when)}</b><p>${esc(i.what)}</p><span class="tag ${i.status==='Open'?'red':''}">${esc(i.status)}</span> <span class="meta">${esc(C(i.client).first)} · reported by ${esc(i.by)}</span></button>`;
+const whenOf=x=>{const tm=String(x.when||'').replace(/^(Today|\w{3})[ ,]+|^.*, /,'');if(!x.day)return x.when||'';const dd=x.day===TODAY?'Today':x.day===addD(TODAY,-1)?'Yesterday':`${dayName(x.day).slice(0,3)} ${shortDay(x.day)}`;return tm?`${dd}, ${tm}`:dd};
+const noteCard=n=>`<button class="note" data-go="note:${n.id}"><b>${esc(n.kind)} · ${esc(whenOf(n))}</b><p>${esc(n.text)}</p><span class="meta">From ${esc(n.by)} (carer) · Mood ${esc(n.mood)}${n.photos?` · ${n.photos} photo${n.photos>1?'s':''}`:''}${n.replies.length?` · ${n.replies.length} repl${n.replies.length>1?'ies':'y'}`:''}${n.thanks?' · Thanked':''}</span></button>`;
+const incCard=i=>`<button class="note inc" data-go="inc:${i.id}"><b>Incident: ${esc(i.kind.toLowerCase())} · ${esc(whenOf(i))}</b><p>${esc(i.what)}</p><span class="tag ${i.status==='Open'?'red':''}">${esc(i.status)}</span> <span class="meta">${esc(C(i.client).first)} · reported by ${esc(i.by)}</span></button>`;
 const DN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const dt=d=>new Date(d+'T00:00:00Z');const iso=x=>x.toISOString().slice(0,10);
 const addD=(d,n)=>{const x=dt(d);x.setUTCDate(x.getUTCDate()+n);return iso(x)};
@@ -206,7 +207,7 @@ const S={
  const al=planAlerts(c.id).map(p=>({text:`${p.by} changed "${p.title}"`}));
  const h=+nowHM().slice(0,2),hi=h<5?'Good night':h<12?'Good morning':h<17?'Good afternoon':'Good evening',pc=sch.length?Math.round(dn.length/sch.length*100):0,sw=summary(c.id).w;
  return{t:c.name,sub:on?`On shift since ${fmt(D.shiftStart[c.id])}`:c.shift,menu:1,body:`
- <div class="hello"><div class="grow"><b>${hi}, ${esc(D.me.name)}</b><span>${esc(dayName(TODAY,1))} · ${on?`${esc(c.first)}'s shift is under way`:D.shift[c.id]==='done'?'Shift handed over':`Shift ${esc(c.shift.replace(/^Today /,'today '))}`}</span><span class="mini">${ic('drop')} ${(sw/1000).toFixed(2).replace(/0$/,'')} of ${c.water/1000} L water</span></div><div class="ring" style="--p:${pc}" role="img" aria-label="${dn.length} of ${sch.length} schedule items done"><span><b>${dn.length}/${sch.length}</b>done</span></div></div>
+ <div class="hello"><div class="grow"><b>${hi}, ${esc(D.me.name)}</b><span>${esc(dayName(TODAY,1))} · ${on?`${esc(c.first)}'s shift is under way`:D.shift[c.id]==='done'?'Shift handed over':(c.shift?`Shift ${esc(c.shift.replace(/^Today /,'today '))}`:'No shift times set')}</span><span class="mini">${ic('drop')} ${(sw/1000).toFixed(2).replace(/0$/,'')} of ${c.water/1000} L water</span></div><div class="ring" style="--p:${pc}" role="img" aria-label="${dn.length} of ${sch.length} schedule items done"><span><b>${dn.length}/${sch.length}</b>done</span></div></div>
  <div class="pills">${c.flags.map(f=>`<span class="tag sand">${esc(f)}</span>`).join('')}</div>
  ${al.map(a=>`<button class="info" data-go="c-plan-read">${ic('bell')}<span><b>Care plan changed</b><br>${esc(a.text)}. Tap to read.</span></button>`).join('')}
  ${!on&&hand?`<button class="info" data-go="note:${hand.id}">${ic('msg')}<span><b>Handover from ${esc(hand.by)}</b><br>${esc(hand.text.slice(0,90))}${hand.text.length>90?'…':''}</span></button>`:''}
@@ -219,7 +220,7 @@ const S={
  <div class="card tline">${sch.map((s,k)=>`<div class="ti${dn.includes(k)?' done':''}${k===nx?' nextup':''}"><time>${fmt(s[0])}</time><button class="ck" role="checkbox" aria-checked="${dn.includes(k)}" aria-label="Done: ${esc(s[1])}" data-act="tick" data-id="${k}"><span>${dn.includes(k)?ic('check'):''}</span></button><button class="tx" data-act="sched" data-id="${k}">${esc(s[1])}</button></div>`).join('')}</div>
  <button class="btn alt red" data-act="incstart">${ic('alert')} Report incident</button>`,
  foot:on?`<button class="btn" data-go="endnote">End shift and hand over</button>`:`<button class="btn" data-go="checkin">Start shift with ${esc(c.first)}</button>`}},
-form:type=>{const x=F[type];if(type==='meds')return medsScreen();if(type==='seizure')return szScreen();const fs=x.f;st.cf=fs;
+form:type=>{const x=F[type];if(type==='goal'&&!(D.goals[st.client]||[]).length)return{t:'NDIS goals',sub:CC().name,body:`<div class="emptyhero">${ic('target')}<h3>No goals added</h3><p class="meta">${canEdit()?`Add ${esc(CC().first)}'s NDIS goals first.`:`Ask the family or manager to add ${esc(CC().first)}'s NDIS goals.`}</p>${canEdit()?`<button class="btn" data-go="gedit:${esc(st.client)}">${ic('plus')} Add goals</button>`:''}</div>`};if(type==='meds')return medsScreen();if(type==='seizure')return szScreen();const fs=x.f;st.cf=fs;
  const extra=type==='water'?`<p class="hint">${(summary(st.client).w/1000).toFixed(2)} of ${CC().water/1000} L so far today.</p>`:'';
  return{t:x.l,sub:CC().name,body:extra+fields(fs),foot:`<button class="btn" data-act="save" data-id="${type}" ${ok(fs)?'':'disabled'}>${ic('check')} Save</button>`}},
 checkin:()=>{const c=CC();st.draft.arrive??='Okay';st.draft.stype??=guessShift();st.cf=[];const hand=D.notes.find(n=>n.client===c.id);return{t:'Start shift',sub:c.name,body:`
@@ -305,7 +306,7 @@ cnotes:()=>({t:'Shift notes',sub:CC().name,body:(D.notes.filter(n=>n.client===st
 'c-plan':()=>planRead(true),
 'c-plan-read':()=>planRead(false),
 'c-incidents':()=>{const L=D.incidents.filter(i=>i.client===st.client);return{t:'Incidents',sub:CC().name,menu:1,body:L.map(incCard).join('')||'<p class="empty">No incidents.</p>',foot:`<button class="btn red" data-act="incstart">${ic('alert')} Report incident</button>`}},
-inc:id=>{const i=D.incidents.find(x=>x.id===id),fam=st.role==='family';return{t:'Incident',sub:C(i.client).name+' · '+i.when,body:`<div class="warn">${ic('alert')} ${esc(i.kind)} · Hurt: ${esc(i.hurt)} · ${esc(i.status)}</div>
+inc:id=>{const i=D.incidents.find(x=>x.id===id),fam=st.role==='family';return{t:'Incident',sub:(C(i.client)?.name||'')+' · '+whenOf(i),body:`<div class="warn">${ic('alert')} ${esc(i.kind)} · Hurt: ${esc(i.hurt)} · ${esc(i.status)}</div>
  <div class="card"><h3>What happened</h3><p style="margin:0">${esc(i.what)}</p><p class="meta" style="margin:6px 0 0">Where: ${esc(i.where||'')}${i.wit&&arr(i.wit).length?' · Seen by: '+esc(arr(i.wit).join(', ')):''}</p></div>
  ${arr(i.body).length?`<div class="card"><h3>Injury</h3><p style="margin:0">${esc(arr(i.body).join(', '))}</p></div>`:''}
  <div class="card"><h3>What was done</h3><p style="margin:0">${esc(i.action)}</p></div>
@@ -319,7 +320,7 @@ incform:()=>{const s=st.inc.step,stp=INC[s];st.cf=stp.f;const d=st.draft;
 'f-updates':()=>{const c=CC();const items=[...D.notes.filter(n=>n.client===c.id).map(n=>({d:n.day,o:n.ord||0,h:noteCard(n)})),...D.reports.filter(n=>n.client===c.id).map(n=>({d:n.day,o:n.ord||0,h:noteCard(n)})),...D.incidents.filter(i=>i.client===c.id).map(i=>({d:i.day,o:i.ord||0,h:incCard(i)}))].sort((a,b)=>b.d.localeCompare(a.d)||b.o-a.o);
  const open=D.incidents.filter(i=>i.client===c.id&&i.status==='Open').length;
  return{t:`Updates for ${c.first}`,sub:open?`${open} open incident${open>1?'s':''}`:'Newest first',body:`${pickRow()}<div class="sec"><h3>${esc(c.first)}'s day so far</h3><button class="tl" data-go="c-log">Full log</button></div>${sumCard(c.id)}<div class="sec"><h3>Notes and incidents</h3></div>`+(items.map(x=>x.h).join('')||`<p class="empty">No notes yet. Carers' handovers and incidents show here.</p>`),foot:`<button class="btn alt" data-go="export">${ic('file')} Export PDF</button>`}},
-note:id=>{const n=(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)),fam=st.role==='family';return{t:n.kind,sub:n.when+' · '+C(n.client).name,body:`<div class="card"><p style="margin:0 0 8px">${esc(n.text)}</p><p class="meta" style="margin:0">Mood: <b>${esc(n.mood)}</b>${n.language?` · spoke ${esc(n.language)}`:''}${n.confirmed?' · read back and confirmed':''}</p>${n.sum&&n.sum.length?`<hr style="border:0;border-top:1px solid var(--line)">${n.sum.map(x=>`<div class="meta">${esc(x)}</div>`).join('')}`:''}</div>
+note:id=>{const n=(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)),fam=st.role==='family';return{t:n.kind,sub:whenOf(n)+' · '+C(n.client).name,body:`<div class="card"><p style="margin:0 0 8px">${esc(n.text)}</p><p class="meta" style="margin:0">Mood: <b>${esc(n.mood)}</b>${n.language?` · spoke ${esc(n.language)}`:''}${n.confirmed?' · read back and confirmed':''}</p>${n.sum&&n.sum.length?`<hr style="border:0;border-top:1px solid var(--line)">${n.sum.map(x=>`<div class="meta">${esc(x)}</div>`).join('')}`:''}</div>
  ${n.checklist?`<div class="card"><h3>Checklist</h3>${CHECKLIST.map(i=>`<div class="meta"><b>${esc(i.label)}:</b> ${esc(answerText(n.checklist[i.key])||'not answered')}</div>`).join('')}</div>`:''}
  ${n.unclear?`<div class="warn">${ic('alert')}<span>Unclear: ${esc(n.unclear)}</span></div>`:''}
  ${n.originalText?`<div class="card"><h3>Original words (${esc(n.language)})</h3><p style="margin:0">${esc(n.originalText)}</p></div>`:''}
@@ -333,7 +334,7 @@ pedit:id=>{const p=D.plan.find(x=>x.id===id)||{title:'',body:'',cat:'',old:[]};i
  <div class="lbl">Title</div><input type="text" data-f="ptitle" value="${esc(st.draft.ptitle)}" placeholder="e.g. Bedtime routine">
  <div class="lbl">Instruction</div><textarea data-f="pbody" placeholder="Plain words, like you'd tell a new carer.">${esc(st.draft.pbody)}</textarea>
  ${p.old.length?`<div class="lbl">Old versions (kept forever)</div>${p.old.slice().reverse().map(o=>`<div class="card"><del>${esc(o.body)}</del><div class="ver">${esc(o.by)}, ${esc(o.date)}</div></div>`).join('')}`:''}
- <p class="small mute">Saving alerts every carer on ${esc(CC().first)}'s team.</p>`,foot:`<button class="btn" data-act="psave" data-id="${id}">${ic('check')} Save and alert carers</button>`}},
+ <p class="small mute">Saving alerts every carer on ${esc(CC().first)}'s team.</p>`,foot:`${id!=='new'?`<button class="btn alt" data-act="pdel" data-id="${id}">${st.pdel===id?'Tap again to remove':'Remove'}</button>`:''}<button class="btn" data-act="psave" data-id="${id}">${ic('check')} Save and alert carers</button>`}},
 /* setup: people we support, schedule, medicines, goals (family and managers) */
 pset:id=>{const c=C(id);if(!c)return S.empty();const n=k=>(D[k][id]||[]).length,pl=D.plan.filter(p=>p.client===id).length;
  return{t:c.name,sub:'Set up for carers',body:`<div class="pills">${c.flags.map(f=>`<span class="tag sand">${esc(f)}</span>`).join('')||'<span class="meta">No needs added yet</span>'}</div>
@@ -384,8 +385,8 @@ export:()=>{st.draft.from??=addD(TODAY,-30);st.draft.to??=TODAY;st.draft.inc??=[
 pdf:()=>{const inc=arr(st.draft.inc),f=st.draft.from,t=st.draft.to;const ns=inc.includes('Shift notes')?D.notes.filter(x=>x.client===st.client&&x.day>=f&&x.day<=t):[];const is=inc.includes('Incidents')?D.incidents.filter(x=>x.client===st.client&&x.day>=f&&x.day<=t):[];
  const sz=inc.includes('Seizure log')?D.logs.filter(l=>l.c===st.client&&l.type==='seizure'&&l.day>=f&&l.day<=t):[];
  return{t:'PDF preview',sub:'Save PDF opens the print screen',body:`<div class="paper"><h4>${esc(CC().name)} · care notes</h4><div>${esc(f)} to ${esc(t)} · CareNotes${CS.team?' · '+esc(CS.team.team):''}</div><hr>
- ${ns.map(n=>`<div class="pi"><b>${esc(n.when)} · ${esc(n.kind)}</b> (${esc(n.by)})<br>${esc(n.text)}</div>`).join('')}
- ${is.map(x=>`<div class="pi inc"><b>Incident · ${esc(x.when)} · ${esc(x.kind)}</b><br>${esc(x.what)}<br><i>${esc(x.action)}</i></div>`).join('')}
+ ${ns.map(n=>`<div class="pi"><b>${esc(whenOf(n))} · ${esc(n.kind)}</b> (${esc(n.by)})<br>${esc(n.text)}</div>`).join('')}
+ ${is.map(x=>`<div class="pi inc"><b>Incident · ${esc(whenOf(x))} · ${esc(x.kind)}</b><br>${esc(x.what)}<br><i>${esc(x.action)}</i></div>`).join('')}
  ${sz.length?'<hr><b>Seizure log</b>'+sz.map(l=>`<div>${esc(l.day)} ${fmt(l.t)}: ${esc(F.seizure.sum(l.d))}</div>`).join(''):''}
  ${inc.includes('Daily charts')?'<hr><b>Daily charts:</b> water, food, sleep, toilet and mood tables for each day':''}${!ns.length&&!is.length?'<p>No notes in these dates.</p>':''}<hr><div style="color:#55625d">Made ${new Date().toLocaleDateString('en-AU',{timeZone:'Australia/Sydney'})}</div></div>`,
  foot:`<button class="btn" data-act="pdfdone">${ic('check')} Save PDF</button>`}},
@@ -409,7 +410,7 @@ team:()=>({t:'Join a team',sub:CS.user?.email||'',body:`${authErr()}
  <button class="btn" style="margin-top:12px" data-act="teamnew" ${st.busy?'disabled':''}>${ic('plus')} Create team</button></div>
  <button class="tl" data-act="signout">Sign out</button>`}),
 people:()=>{const p=st.people;return{t:'People and invites',sub:CS.team?.team||'',body:`${authErr()}
- ${p?`<div class="sec"><h3>In the team</h3></div>${p.members.map(m=>`<div class="row"><span class="av">${esc((m.name||'?').slice(0,2).toUpperCase())}</span><span class="grow"><b>${esc(m.name)}</b><i>${esc(ROLE[m.role]||m.role)}</i></span></div>`).join('')}
+ ${p?`<div class="sec"><h3>In the team</h3></div>${p.members.map(m=>`<div class="row"><span class="av">${esc((m.name||'?').slice(0,2).toUpperCase())}</span><span class="grow"><b>${esc(m.name)}</b><i>${esc(ROLE[m.role]||m.role)}</i></span>${m.user_id!==CS.user?.id?`<button class="tl red" data-act="unmember" data-id="${esc(m.user_id)}">${st.unm===m.user_id?'Tap again':'Remove'}</button>`:''}</div>`).join('')}
  ${p.invites.length?`<div class="sec"><h3>Invited, not joined yet</h3></div>${p.invites.map(i=>`<div class="row"><span class="grow"><b>${esc(i.name)}</b><i>${esc(i.email)} · ${esc(ROLE[i.role]||i.role)}</i></span><button class="tl" data-act="uninvite" data-id="${esc(i.id)}">Cancel</button></div>`).join('')}`:''}`:'<p class="hint">Loading…</p>'}
  <div class="card"><h3>Invite someone</h3>
  <div class="lbl">First name</div><input type="text" data-f="iname" value="${esc(st.draft.iname||'')}">
@@ -417,11 +418,11 @@ people:()=>{const p=st.people;return{t:'People and invites',sub:CS.team?.team||'
  <div class="lbl">Role</div>${chips('irole',['Carer','Family','Manager'])}
  <button class="btn" style="margin-top:12px" data-act="invite" ${st.busy?'disabled':''}>${ic('plus')} Add invite</button>
  <p class="hint" style="margin-top:8px">Then send them the app link. They create an account with that email and join straight away.</p></div>
- ${st.inviteNote?`<div class="card soft"><p style="margin:0">${st.inviteNote}</p></div>`:''}`}},
+ ${st.inviteNote?`<div class="card soft"><p style="margin:0">${st.inviteNote}</p><button class="btn sm" style="margin-top:10px" data-act="shareinv">${ic('check')} Copy or share invite message</button></div>`:''}`}},
 newpw:()=>({t:'Change password',body:`${authErr()}<div class="lbl">New password (at least 8 characters)</div><input type="password" data-f="pw" autocomplete="new-password">`,foot:`<button class="btn" data-act="setpw">${ic('check')} Save password</button>`}),
 me:()=>{const fam=st.role==='family';st.draft.melang??=D.me.lang;return{t:'Me',sub:`${D.me.name||'You'} · ${ROLE[CS.team?.role]||(fam?'Family':'Carer')}${CS.team?' · '+CS.team.team:''}`,body:`
  ${cloudCard()}
- ${fam?'':`<div class="card"><h3>About you</h3><div class="lbl">Your first name</div><input type="text" data-f="mename" value="${esc(st.draft.mename??D.me.name)}" autocomplete="given-name">
+ ${fam?'':`<div class="card"><h3>About you</h3>${CS.user?`<p class="hint">Signed in as <b>${esc(D.me.name)}</b></p>`:`<div class="lbl">Your first name</div><input type="text" data-f="mename" value="${esc(st.draft.mename??D.me.name)}" autocomplete="given-name">`}
  <div class="lbl">Language you speak your notes in</div>${chips('melang',LANGUAGES)}<button class="btn sm" style="margin-top:10px" data-act="mesave">${ic('check')} Save</button></div>`}
  <div class="card">
  <div class="switch"><span>Larger text</span><button class="tg" role="switch" aria-checked="${st.fs>17}" data-act="fs" aria-label="Larger text"></button></div>
@@ -433,7 +434,7 @@ me:()=>{const fam=st.role==='family';st.draft.melang??=D.me.lang;return{t:'Me',s
  ${isAdmin()?`<button class="row" data-act="people">${ic('users')}<span class="grow"><b>People and invites</b><i>Invite carers and family</i></span>${ic('next')}</button>`:''}`:''}
  ${installCard()}
  ${sampleCard()}<p class="small mute">${CS.team?`Saved on this phone and in ${esc(CS.team.team)}'s cloud.`:'Everything is saved on this phone only.'}</p>
- <p class="small mute" style="text-align:center">CareNotes by CCDAS · version 0.6.0</p>`}},
+ <p class="small mute" style="text-align:center">CareNotes by CCDAS · version 0.6.1</p>`}},
 'f-incidents':()=>({t:'All incidents',sub:CC().name,body:D.incidents.filter(i=>i.client===st.client).map(incCard).join('')||'<p class="empty">No incidents.</p>'})
 };
 function planAlerts(cid){return D.plan.filter(p=>(!cid||p.client===cid)&&p.at&&p.by!==D.me.name&&p.at>(D.since0||0)&&p.at>(D.planSeen[p.client]||0))}
@@ -445,11 +446,12 @@ function tileStat(c,k){const L=todayLogs(c).filter(l=>l.type===k);const s=summar
  if(k==='water')return`${(s.w/1000).toFixed(2).replace(/0$/,'')} L`;if(k==='meds')return`${s.med} of ${s.due}`;if(k==='seizure')return s.sz?`${s.sz} today`:'Start timer';
  if(k==='toilet'&&s.bw)return s.bw.day===TODAY?'BO today':'Last '+s.bw.day.slice(8)+'/'+s.bw.day.slice(5,7);
  return L.length?`${L.length} today`:'&nbsp;'}
-function planRead(isTab){const c=CC();const ps=D.plan.filter(p=>p.client===c.id);const cats=[...new Set(ps.map(p=>p.cat))];D.planSeen[c.id]=Date.now();
+function planRead(isTab){const c=CC();const ps=D.plan.filter(p=>p.client===c.id);const cats=[...new Set(ps.map(p=>p.cat))];if(planAlerts(c.id).length)D.planSeen[c.id]=Date.now();
  const meds=D.meds[c.id];
  return{t:`${c.first}'s care plan`,sub:'Read only for carers',menu:isTab,body:`<div class="pills">${c.flags.map(f=>`<span class="tag sand">${esc(f)}</span>`).join('')}</div>`+cats.map(k=>`<div class="sec"><h3>${esc(k)}</h3></div>`+ps.filter(p=>p.cat===k).map(p=>`<div class="card"><h3>${esc(p.title)}</h3><p style="margin:0 0 6px">${esc(p.body)}</p><span class="ver">Changed by ${esc(p.by)}, ${esc(p.date)}${p.fresh?' <span class="tag">New change</span>':''}</span></div>`).join('')).join('')+
- `<div class="sec"><h3>Medicine list</h3></div>${meds.map(m=>`<div class="row">${ic('pill')}<span class="grow"><b>${esc(m.name)}</b><i>${esc(m.dose)} · ${esc(m.when)}</i></span>${m.prn?'<span class="tag sand">If needed</span>':''}</div>`).join('')}`}}
+ `<div class="sec"><h3>Medicine list</h3></div>${meds.length?'':'<p class="empty">No medicines added.</p>'}${meds.map(m=>`<div class="row">${ic('pill')}<span class="grow"><b>${esc(m.name)}</b><i>${esc(m.dose)} · ${esc(m.when)}</i></span>${m.prn?'<span class="tag sand">If needed</span>':''}</div>`).join('')}`}}
 function medsScreen(){const c=CC();st.cf=[];const ms=D.meds[c.id];const L=todayLogs(c.id).filter(l=>l.type==='meds');
+ if(!ms.length)return{t:'Medicine',sub:c.name,body:`<div class="emptyhero">${ic('pill')}<h3>No medicines added</h3><p class="meta">${canEdit()?`Add ${esc(c.first)}'s medicines so carers can tick them off.`:`Ask the family or manager to add ${esc(c.first)}'s medicines.`}</p>${canEdit()?`<button class="btn" data-go="mlist:${esc(c.id)}">${ic('plus')} Add medicines</button>`:''}</div>`};
  return{t:'Medicine',sub:c.name,body:`<p class="hint">Check the right person, medicine, dose, time and way before you give it.</p>`+ms.map(m=>{const g=L.filter(l=>l.d.med===m.name);const k='m_'+m.id;return`<div class="medrow"><div><b>${esc(m.name)}</b><span class="meta">${esc(m.dose)} · ${esc(m.when)}</span>${g.map(l=>`<div class="meta" style="color:var(--teal)">${esc(l.d.st)} ${fmt(l.t)} by ${esc(l.by)}</div>`).join('')}</div>${chips(k,m.prn?['Given','Not needed']:['Given','Refused','Missed','Held'])}${m.prn&&st.draft[k]==='Given'?`<input type="text" data-f="why_${m.id}" value="${esc(st.draft['why_'+m.id]||'')}" placeholder="Why was it needed?">`:''}</div>`}).join('')+`<div class="lbl">Time</div><input type="time" data-f="t" value="${esc(st.draft.t)}">`,
  foot:`<button class="btn" data-act="savemeds" ${ms.some(m=>st.draft['m_'+m.id])?'':'disabled'}>${ic('check')} Save</button>`}}
 function szScreen(){const c=CC(),z=st.sz;st.cf=[];let top;
@@ -484,9 +486,9 @@ function render(){
  persist();hydrate();strip();
 }
 function updT(){const e=document.getElementById('szt');if(!e||!st.sz)return;const sec=Math.floor((Date.now()-st.sz.start)/1000);e.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
- const w=document.getElementById('szw');if(sec>=300&&w&&!w.dataset.on){w.dataset.on=1;w.innerHTML='<b>Over 5 minutes.</b> Give midazolam as per the plan and call 000 now.'}}
+ const w=document.getElementById('szw');if(sec>=300&&w&&!w.dataset.on){w.dataset.on=1;w.innerHTML='<b>Over 5 minutes.</b> Follow the seizure plan and call 000 now.'}}
 function drawer(){return`<div class="scrim" data-act="menu"></div><nav class="drawer" aria-label="Clients and menu"><div class="dh"><b>CareNotes</b><button class="ib" data-act="menu" aria-label="Close menu">${ic('x')}</button></div>
- <div class="dl"><div class="lbl">Your clients</div>${D.clients.map(c=>`<button class="row${c.id===st.client?' cur':''}" data-act="pick" data-id="${c.id}"><span class="av">${c.ini}</span><span class="grow"><b>${esc(c.name)}</b><i>${D.shift[c.id]==='on'?'On shift now':esc(c.shift||'')}</i></span></button>`).join('')}
+ <div class="dl"><div class="lbl">People you support</div>${D.clients.map(c=>`<button class="row${c.id===st.client?' cur':''}" data-act="pick" data-id="${c.id}"><span class="av">${c.ini}</span><span class="grow"><b>${esc(c.name)}</b><i>${D.shift[c.id]==='on'?'On shift now':esc(c.shift||'')}</i></span></button>`).join('')}
  <div class="lbl">More</div> <button class="row" data-act="mgo" data-id="me">${ic('user')}<span class="grow"><b>Me and settings</b><i>Text size, dark mode</i></span></button></div></nav>`}
 
 /* ---------- actions ---------- */
@@ -510,10 +512,12 @@ teamnew:async()=>{saveFields();const n=(st.draft.teamname||'').trim();if(!n){aut
 people:()=>{go('people');loadPeople()},
 invite:async()=>{saveFields();const d=st.draft,name=(d.iname||'').trim(),email=(d.iemail||'').trim().toLowerCase(),role={Carer:'carer',Family:'family',Manager:'manager'}[d.irole];
  if(!name||!email.includes('@')||!role){authFail('Add a name, an email and a role.');return}
- await busy(async()=>{const api=await getApi();await api.invite(CS.team.id,{email,name,role});st.inviteNote=`Invite added for <b>${esc(name)}</b>. Send them this link and ask them to create an account with <b>${esc(email)}</b>:<br><span class="mono">${esc(location.href.split('#')[0].split('?')[0])}</span>`;d.iname=d.iemail='';d.irole=undefined;await loadPeople()})},
+ await busy(async()=>{const api=await getApi();await api.invite(CS.team.id,{email,name,role});st.inviteMsg=`Hi ${name}, you're invited to ${CS.team?.team||'our team'} on CareNotes. Open ${location.href.split('#')[0].split('?')[0]} and create an account with ${email}.`;st.inviteNote=`Invite added for <b>${esc(name)}</b>. Send them this link and ask them to create an account with <b>${esc(email)}</b>:<br><span class="mono">${esc(location.href.split('#')[0].split('?')[0])}</span>`;d.iname=d.iemail='';d.irole=undefined;await loadPeople()})},
+unmember:id=>{if(st.unm!==id){st.unm=id;render();return}st.unm=null;busy(async()=>{const api=await getApi();await api.removeMember(CS.team.id,id);await loadPeople()})},
+shareinv:async()=>{const t=st.inviteMsg||'';try{if(navigator.share){await navigator.share({text:t});return}await navigator.clipboard.writeText(t);toast('Invite message copied')}catch(e){if(e?.name!=='AbortError')toast('Could not copy. Press and hold the link to copy it.')}},
 uninvite:id=>busy(async()=>{const api=await getApi();await api.cancelInvite(id);await loadPeople()}),
 syncnow:()=>{SY?.sync()},
-setpw:async()=>{saveFields();const pw=st.draft.pw||'';if(pw.length<8){authFail('Use a password of at least 8 characters.');return}await busy(async()=>{const api=await getApi();await api.setPassword(pw);st.draft={};back();toast('Password changed')})},
+setpw:async()=>{saveFields();const pw=st.draft.pw||'';if(pw.length<8){authFail('Use a password of at least 8 characters.');return}await busy(async()=>{const api=await getApi();await api.setPassword(pw);st.draft={};if(RECOVERY){location.replace(location.href.split('#')[0]);return}back();toast('Password changed')})},
 signout:async()=>{if(!st.outArm){st.outArm=true;render();return}if(SY){toast('Saving your last changes…');await SY.sync();if(SY.pending()){st.outArm=false;render();toast('Some changes have not reached the cloud yet. Connect to the internet, then sign out.');return}}leaving=true;SY?.stop();SY=null;for(const k of Object.keys(CS))delete CS[k];try{const api=await getApi();await api.signOut()}catch{}
  try{localStorage.removeItem(KEY);localStorage.removeItem('carenotes-cloud-v1');localStorage.setItem(UIKEY,JSON.stringify({fs:st.fs,dark:st.dark}));await db.clearNotes()}catch{}lastSaved='';location.reload()},
 howinstall:()=>{st.auth='howto';render()},
@@ -596,7 +600,7 @@ wpdf:()=>{const r=st.wc,c=CC();const made=new Date().toLocaleString('en-AU',{tim
  ${r.notes.map(n=>`<article><h2>${dayName(n.date,1)} · ${esc(n.shift)} · ${esc(n.worker)}</h2><p class="meta">${fmt(n.start)} to ${fmt(n.end)} · spoke ${esc(n.language)} · confirmed: ${n.confirmed?'yes':'no'}</p>
  <p>${CHECKLIST.map(i=>`<b>${i.label}:</b> ${esc(answerText(n.checklist?.[i.key])||'not answered')}`).join(' · ')}</p><p>${esc(n.englishNote)}</p>${n.unclear?`<p><b>Unclear:</b> ${esc(n.unclear)}</p>`:''}
  <p class="meta">Files: ${esc(n.audioFile||'no voice note')}, ${esc(n.videoFile||'no video')}</p></article>`).join('')}<p class="meta">CareNotes by CCDAS. Confidential: personal and health information.</p>`,`${c.first}_week_${r.monday}`)},
-mesave:()=>{saveFields();const n=String(st.draft.mename||'').trim();if(!n){toast('Add your name');return}D.me.name=n;if(st.draft.melang)D.me.lang=st.draft.melang;st.draft={};render();toast('Saved')},
+mesave:()=>{saveFields();const n=String(st.draft.mename??D.me.name??'').trim();if(!n){toast('Add your name');return}D.me.name=n;if(st.draft.melang)D.me.lang=st.draft.melang;st.draft={};render();toast('Saved')},
 reset:async()=>{if(!st.resetArm){st.resetArm=true;render();return}leaving=true;try{localStorage.removeItem(KEY);localStorage.removeItem(UIKEY);await db.clearNotes()}catch{}location.reload()},
 incstart:()=>{st.inc={step:0};st.draft={t:nowHM()};go('incform')},
 incnext:()=>{saveFields();if(!ok(INC[st.inc.step].f))return;st.inc.step++;render();app.querySelector('.body').scrollTo(0,0)},
@@ -606,6 +610,7 @@ incsend:()=>{const d=st.draft;D.incidents.unshift({id:rid('i'),at:Date.now(),cli
 closeinc:id=>{const i=D.incidents.find(x=>x.id===id);i.status='Closed';i.closedBy=D.me.name;render();toast('Marked as handled')},
 thanks:id=>{(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)).thanks=true;render();toast('Thanks sent to the carer')},
 reply:id=>{saveFields();const t=(st.draft.reply||'').trim();if(!t){toast('Write a reply first');return}(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)).replies.push({by:D.me.name,text:t});st.draft.reply='';render();toast('Reply sent')},
+pdel:id=>{if(st.pdel!==id){st.pdel=id;render();return}st.pdel=null;D.plan=D.plan.filter(p=>p.id!==id);D.deleted.push({id,kind:'plan'});D.updSeen=Date.now();persist();toast('Instruction removed');go('f-plan')},
 psave:id=>{saveFields();const ti=(st.draft.ptitle||'').trim(),b=(st.draft.pbody||'').trim(),cat=st.draft.cat||'Routines';if(!ti||!b){toast('Add a title and instruction');return}
  let p=D.plan.find(x=>x.id===id);if(p){if(p.body!==b)p.old.push({body:p.body,by:p.by,date:p.date});Object.assign(p,{title:ti,body:b,cat,by:D.me.name,date:shortDay(TODAY),fresh:true,at:Date.now()})}else D.plan.push({id:rid('p'),client:st.client,cat,title:ti,body:b,by:D.me.name,date:shortDay(TODAY),old:[],fresh:true,at:Date.now()});
  st.draft={};back();toast(`Saved. ${CC().first}'s carers alerted.`)},
@@ -659,7 +664,7 @@ function strip(){const t=document.querySelector('.topstrip');if(!t)return;const 
 let lastSaved='';
 function setDark(on){st.dark=on;document.documentElement.dataset.theme=on?'dark':'light';document.querySelector('[data-theme-toggle]')?.setAttribute('aria-pressed',on);persist()}
 let leaving=false;
-function persist(){if(leaving)return;try{const j=JSON.stringify({v:1,D});if(j!==lastSaved){if(lastSaved&&SY){SY.soon();st.sync={text:'Saving…',kind:'busy'};strip()}lastSaved=j}localStorage.setItem(KEY,j);localStorage.setItem(UIKEY,JSON.stringify({role:st.role,client:st.client,fs:st.fs,dark:st.dark}))}catch{}}
+function persist(){if(leaving)return;try{const j=JSON.stringify({v:1,D});if(j!==lastSaved){if(lastSaved&&SY){SY.soon();if(SY.pending()>0){st.sync={text:'Saving…',kind:'busy'};strip()}}lastSaved=j}localStorage.setItem(KEY,j);localStorage.setItem(UIKEY,JSON.stringify({role:st.role,client:st.client,fs:st.fs,dark:st.dark}))}catch{}}
 document.addEventListener('click',e=>{
  if(e.target.closest('[data-theme-toggle]')){setDark(!st.dark);render();return}
  const r=e.target.closest('[data-role],[data-role-pick]');if(r){setRole(r.dataset.role||r.dataset.rolePick);return}
@@ -678,7 +683,8 @@ app.addEventListener('input',e=>{const f=e.target.dataset.f;if(!f)return;st.draf
 app.addEventListener('change',e=>{if(e.target.type==='date'){saveFields();render()}});
 try{const u=JSON.parse(localStorage.getItem(UIKEY)||'null');if(u){st.fs=u.fs||17;st.dark=!!u.dark;app.style.setProperty('--fs',st.fs+'px');setDark(!!u.dark);if(u.client&&C(u.client))st.client=u.client;if(u.role&&CS.team){setRole(u.role)}}}catch{}
 if(!st.role)render();
-if(cloudOn())(async()=>{try{const api=await getApi();const u=await api.session();if(!u){if(CS.user){CS.user=null;CS.team=null;saveCloudState(CS)}return}CS.user=u;if(CS.team){D.me.name=CS.team.name||D.me.name;startSync();setRole(CS.team.role==='carer'?'carer':'family');api.teams().then(ts=>{const t=ts.find(x=>x.id===CS.team.id);if(t){CS.team=t;saveCloudState(CS);strip()}}).catch(()=>{})}else await afterSignIn(u)}catch{}})();
+const RECOVERY=/type=recovery/.test(location.hash);
+if(cloudOn())(async()=>{try{const api=await getApi();const u=await api.session();if(u&&RECOVERY){CS.user=u;go('newpw');return}if(!u){if(CS.user){CS.user=null;CS.team=null;saveCloudState(CS)}return}CS.user=u;if(CS.team){D.me.name=CS.team.name||D.me.name;startSync();setRole(CS.team.role==='carer'?'carer':'family');api.teams().then(ts=>{const t=ts.find(x=>x.id===CS.team.id);if(t){CS.team=t;saveCloudState(CS);strip()}}).catch(()=>{})}else await afterSignIn(u)}catch{}})();
 askPersistentStorage();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 }
