@@ -9,7 +9,7 @@ import { weeklyCheck } from './lib/checks.js';
 import { toCsv } from './lib/csv.js';
 import { cloudOn, getApi, friendly } from './cloud.js';
 import { createSyncer, loadCloudState, saveCloudState } from './syncer.js';
-import { METRICS, weeklySeries, compareHalves, trendSentence, sampleHistory } from './lib/trends.js';
+import { METRICS, weeklySeries, compareHalves, trendSentence } from './lib/trends.js';
 {
 const IC={
 back:'<path d="m15 18-6-6 6-6"/>',
@@ -55,83 +55,9 @@ const TODAY=todayLocal();
 const rel=n=>{const x=new Date(TODAY+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
 const arr=v=>Array.isArray(v)?v:(v?[v]:[]);
 
-/* ---------- sample data (made up) ---------- */
-const D={
- clients:[
-  {id:'sam',name:'Sam M.',first:'Sam',ini:'SM',age:14,shift:'Today 2:00 to 6:00 pm',flags:['Epilepsy','Soft food','No nuts'],water:1500,expect:{AM:2,PM:2,Sleepover:1}},
-  {id:'rosa',name:'Rosa L.',first:'Rosa',ini:'RL',age:72,shift:'Tomorrow 9:00 am',flags:['Diabetes','Walking frame','Hard of hearing'],water:1500},
-  {id:'jordan',name:'Jordan K.',first:'Jordan',ini:'JK',age:27,shift:'Thu 10:00 am',flags:['Autism','Non-verbal','Gluten free'],water:2000}],
- sched:{
-  sam:[['14:00','Arrive, read handover',''],['14:30','Afternoon tea and a drink','food'],['15:00','Movicol, 1 sachet in water','meds'],['15:30','Swimming at the leisure centre','activity'],['16:30','Toilet reminder','toilet'],['17:00','Shower and pyjamas','care'],['17:30','Dinner (soft food)','food'],['18:00','Hand over to Anita','end']],
-  rosa:[['09:00','Arrive, check blood sugar','vitals'],['09:30','Breakfast','food'],['10:00','Short walk with frame','activity'],['11:30','Lunch prep together','food']],
-  jordan:[['10:00','Arrive, visual schedule',''],['10:30','Bus to day program','activity'],['12:30','Lunch (gluten free)','food'],['13:30','Quiet time','mood']]},
- done:{},
- meds:{
-  sam:[{id:'kep',name:'Keppra (levetiracetam)',dose:'500 mg tablet',when:'8:00 am and 8:00 pm'},{id:'mov',name:'Movicol',dose:'1 sachet in 125 ml water',when:'3:00 pm'},{id:'mid',name:'Midazolam (in cheek)',dose:'5 mg',when:'Seizure over 5 minutes, per plan',prn:1},{id:'par',name:'Paracetamol',dose:'500 mg',when:'If in pain, max 4 a day',prn:1}],
-  rosa:[{id:'met',name:'Metformin',dose:'500 mg',when:'With breakfast and dinner'}],
-  jordan:[{id:'mel',name:'Melatonin',dose:'2 mg',when:'Bedtime (family gives)'}]},
- goals:{sam:['Swim 10 m on his own','Make a sandwich','Ask for help with words'],rosa:['Walk to the letterbox','Cook a simple meal'],jordan:['Catch the bus with support','Use the picture board at lunch']},
- logs:[
-  {c:'sam',type:'sleep',t:'06:30',day:TODAY,by:'Tom',d:{kind:'Night',from:'20:30',to:'06:30',q:'Good',woke:'Once'}},
-  {c:'sam',type:'toilet',t:'07:10',day:TODAY,by:'Tom',d:{kind:'Bowel',bristol:'4 Smooth',size:'Medium',where:'Toilet'}},
-  {c:'sam',type:'food',t:'07:30',day:TODAY,by:'Tom',d:{meal:'Breakfast',ate:'Most',texture:'Soft',what:'Porridge and banana'}},
-  {c:'sam',type:'meds',t:'08:00',day:TODAY,by:'Tom',d:{med:'Keppra (levetiracetam)',dose:'500 mg tablet',st:'Given'}},
-  {c:'sam',type:'water',t:'08:00',day:TODAY,by:'Tom',d:{amt:'250 ml',drink:'Water'}},
-  {c:'sam',type:'activity',t:'09:00',day:TODAY,by:'Tom',d:{what:['Walk','Shopping'],long:'30 min',joy:'Enjoyed it'}},
-  {c:'sam',type:'water',t:'10:30',day:TODAY,by:'Tom',d:{amt:'200 ml',drink:'Juice'}},
-  {c:'sam',type:'care',t:'08:30',day:TODAY,by:'Tom',d:{what:['Teeth','Dressing'],help:'Some help',skin:'Skin fine'}},
-  {c:'sam',type:'seizure',t:'16:10',day:rel(-2),by:'Tom',d:{dur:'1:40',type:'Tonic-clonic',seen:['Stiffening','Jerking'],rescue:'No',after:['Sleepy']}},
-  {c:'rosa',type:'vitals',t:'09:10',day:TODAY,by:'Tom',d:{sugar:'6.2'}},
-  {c:'sam',type:'water',t:'14:30',day:rel(-5),by:'Priya',d:{amt:'250 ml',drink:'Water'}},
-  {c:'sam',type:'meds',t:'15:00',day:rel(-5),by:'Priya',d:{med:'Movicol',dose:'1 sachet in 125 ml water',st:'Given'}},
-  {c:'sam',type:'activity',t:'15:30',day:rel(-5),by:'Priya',d:{what:['Cards','Music'],long:'1 hour',joy:'Enjoyed it'}},
-  {c:'sam',type:'mood',t:'16:00',day:rel(-5),by:'Priya',d:{mood:'Low',beh:['None'],trig:'Tired after school'}},
-  {c:'sam',type:'food',t:'17:30',day:rel(-5),by:'Priya',d:{meal:'Dinner',ate:'Half',texture:'Soft',what:'Shepherd\'s pie'}},
-  {c:'sam',type:'water',t:'16:40',day:rel(-5),by:'Priya',d:{amt:'200 ml',drink:'Milk'}},
-  {c:'sam',type:'water',t:'14:15',day:rel(-2),by:'Tom',d:{amt:'300 ml',drink:'Water'}},
-  {c:'sam',type:'food',t:'14:30',day:rel(-2),by:'Tom',d:{meal:'Afternoon tea',ate:'All',what:'Banana pancakes'}},
-  {c:'sam',type:'meds',t:'15:00',day:rel(-2),by:'Tom',d:{med:'Movicol',dose:'1 sachet in 125 ml water',st:'Given'}},
-  {c:'sam',type:'activity',t:'15:30',day:rel(-2),by:'Tom',d:{what:['Swimming'],long:'1 hour',joy:'Loved it'}},
-  {c:'sam',type:'goal',t:'15:45',day:rel(-2),by:'Tom',d:{g:'Swim 10 m on his own',how:'Did it!',note:'First time without the noodle'}},
-  {c:'sam',type:'sleep',t:'16:40',day:rel(-2),by:'Tom',d:{kind:'Nap',from:'16:15',to:'16:55',q:'Okay'}},
-  {c:'sam',type:'toilet',t:'17:10',day:rel(-2),by:'Tom',d:{kind:'Bowel',bristol:'3 Cracked',size:'Medium',where:'Toilet'}},
-  {c:'sam',type:'food',t:'17:30',day:rel(-2),by:'Tom',d:{meal:'Dinner',ate:'Most',texture:'Soft',what:'Fish and mash'}},
-  {c:'sam',type:'sleep',t:'07:00',day:rel(-1),by:'Tom',d:{kind:'Night',from:'21:00',to:'06:45',q:'Good',woke:'Not at all'}},
-  {c:'sam',type:'food',t:'07:30',day:rel(-1),by:'Tom',d:{meal:'Breakfast',ate:'All',what:'Weet-Bix'}},
-  {c:'sam',type:'meds',t:'08:00',day:rel(-1),by:'Tom',d:{med:'Keppra (levetiracetam)',dose:'500 mg tablet',st:'Given'}},
-  {c:'sam',type:'water',t:'08:15',day:rel(-1),by:'Tom',d:{amt:'250 ml',drink:'Water'}},
-  {c:'sam',type:'water',t:'14:20',day:rel(-1),by:'Priya',d:{amt:'250 ml',drink:'Water'}},
-  {c:'sam',type:'meds',t:'15:00',day:rel(-1),by:'Priya',d:{med:'Movicol',dose:'1 sachet in 125 ml water',st:'Refused'}},
-  {c:'sam',type:'activity',t:'15:30',day:rel(-1),by:'Priya',d:{what:['Cooking'],long:'1 hour',joy:'Enjoyed it',note:'Made a sandwich with some help'}},
-  {c:'sam',type:'goal',t:'15:35',day:rel(-1),by:'Priya',d:{g:'Make a sandwich',how:'Some progress'}},
-  {c:'sam',type:'care',t:'17:00',day:rel(-1),by:'Priya',d:{what:['Shower','Hair'],help:'Some help',skin:'Redness'}},
-  {c:'sam',type:'food',t:'17:30',day:rel(-1),by:'Priya',d:{meal:'Dinner',ate:'Most',texture:'Soft'}},
-  {c:'sam',type:'water',t:'16:30',day:rel(-1),by:'Priya',d:{amt:'200 ml',drink:'Juice'}}],
- notes:[
-  {id:'n3',client:'sam',by:'Tom',when:'Today 10:58 am',day:TODAY,kind:'Morning shift',mood:'Good',text:'Slept well. Short walk to the shops, chose his own bread. Bowels open, type 4. Keppra given 8 am.',photos:1,replies:[],thanks:false},
-  {id:'n2',client:'sam',by:'Tom',when:'Mon 5:45 pm',day:rel(-2),kind:'Afternoon shift',mood:'Okay',text:'Swimming went well. Short seizure at 4:10 pm (1 min 40), slept after, then fine.',photos:2,replies:[{by:'Anita',text:'Thanks for handling it so calmly Tom.'}],thanks:true},
-  {id:'n5',client:'sam',by:'Priya',when:'Tue 6:02 pm',day:rel(-1),kind:'Afternoon shift',mood:'Good',text:'Cooked together and made his own sandwich with a little help. Refused Movicol at 3 pm, so watch his bowels. Slight redness on his back after the shower, cream on.',photos:1,replies:[],thanks:false},
-  {id:'n4',client:'sam',by:'Tom',when:'Tue 10:30 am',day:rel(-1),kind:'Morning shift',mood:'Great',text:'Slept right through. Keppra 8 am. Happy and chatty.',photos:0,replies:[],thanks:false},
-  {id:'n1',client:'sam',by:'Priya',when:'Fri 6:04 pm',day:rel(-5),kind:'Afternoon shift',mood:'Okay',text:'A bit tired after school. Played cards, then quiet music.',photos:0,replies:[],thanks:false},
-  {id:'n0',client:'rosa',by:'Tom',when:'Mon 11:30 am',day:rel(-2),kind:'Morning shift',mood:'Good',text:'Watered the tomatoes together. Sugar 6.4 before lunch.',photos:0,replies:[],thanks:false}],
- incidents:[
-  {id:'i1',client:'sam',kind:'Injury',when:'Tue 24 Nov, 3:40 pm',day:rel(-8),where:'Community',what:'Small graze on left knee after tripping on the path.',action:'First aid, Called family',hurt:'Minor',body:['Knee'],by:'Priya',status:'Closed',closedBy:'Anita'}],
- plan:[
-  {id:'p6',client:'sam',cat:'Seizures',title:'Seizure plan',body:'Time it. Keep Sam safe, on his side, nothing in his mouth. Over 5 minutes: midazolam 5 mg in cheek, call 000, then call Anita.',by:'Anita',date:'2 Nov',old:[]},
-  {id:'p7',client:'sam',cat:'Medicines',title:'Daily medicines',body:'Keppra 500 mg at 8 am and 8 pm. Movicol 1 sachet at 3 pm. Paracetamol only if in pain, max 4 a day.',by:'Anita',date:'2 Nov',old:[]},
-  {id:'p1',client:'sam',cat:'Eating and drinking',title:'Lunch: soft foods',body:'Cut food into small pieces. No nuts.',by:'Anita',date:'28 Nov',old:[{body:'Cut food into small pieces.',by:'Anita',date:'2 Nov'}]},
-  {id:'p5',client:'sam',cat:'Eating and drinking',title:'Drinks',body:'Aim for 1.5 litres a day. Offer a drink every hour.',by:'Anita',date:'2 Nov',old:[]},
-  {id:'p8',client:'sam',cat:'Toilet',title:'Toilet and bowels',body:'Remind every 2 hours. Tell Anita if no bowel motion for 3 days.',by:'Anita',date:'2 Nov',old:[]},
-  {id:'p2',client:'sam',cat:'Calming',title:'Calming',body:'Quiet room, music on low. Offer the blue blanket.',by:'Anita',date:'2 Nov',old:[]},
-  {id:'p3',client:'sam',cat:'Recipes',title:'Banana pancakes',body:'2 eggs, 1 ripe banana, mash and fry small. Sam likes helping flip them.',by:'Anita',date:'15 Nov',old:[]},
-  {id:'r1',client:'rosa',cat:'Medicines',title:'Diabetes',body:'Check sugar before meals. Under 4: give juice, recheck in 15 minutes.',by:'Lena',date:'1 Nov',old:[]},
-  {id:'j1',client:'jordan',cat:'Calming',title:'Communication',body:'Uses a picture board. Give time to answer. Headphones help in noisy places.',by:'Mark',date:'1 Nov',old:[]}],
- carerAlerts:[],familyUnseen:0,shift:{},shiftStart:{},shiftType:{},shiftDay:TODAY,me:{name:'Priya',lang:'Telugu'},
- team:[{n:'Priya',r:'Carer'},{n:'Tom',r:'Carer'},{n:'Anita',r:'Family + manager rights'},{n:'Vivek',r:'CCDAS manager'}],
- week:[[rel(0),'sam','2:00 to 6:00 pm'],[rel(1),'rosa','9:00 am to 12:00 pm'],[rel(1),'jordan','1:00 to 4:00 pm'],[rel(2),'sam','2:00 to 6:00 pm'],[rel(3),'jordan','10:00 am to 2:00 pm']],
- remind:false
-};
-const st={role:null,client:'sam',day:TODAY,tab:null,stack:[],draft:{},inc:null,fs:17,dark:false,menu:false,filter:'All',sz:null,toastT:0};
+const D={clients:[],sched:{},meds:{},goals:{},logs:[],notes:[],incidents:[],plan:[],reports:[],deleted:[],
+ done:{},planSeen:{},updSeen:0,since0:0,shift:{},shiftStart:{},shiftType:{},shiftDay:TODAY,me:{name:'',lang:'English'},remind:false};
+const st={role:null,client:'',day:TODAY,tab:null,stack:[],draft:{},inc:null,fs:17,dark:false,menu:false,filter:'All',sz:null,toastT:0};
 const app=document.getElementById('app');
 const C=id=>D.clients.find(c=>c.id===id);
 const CC=()=>C(st.client);
@@ -245,22 +171,20 @@ const TABS={carer:[['c-today','Today','cal'],['c-log','Week','list'],['c-report'
 const cur=()=>st.stack[st.stack.length-1];
 function go(s){stopMedia();st.resetArm=false;st.outArm=false;st.authErr='';st.delArm=null;st.stack.push(s);render();app.querySelector('.body')?.scrollTo(0,0)}
 function back(){stopMedia();st.stack.pop();render()}
-function tab(t){stopMedia();st.resetArm=false;st.outArm=false;st.tab=t;st.stack=[t];if(t==='c-today')D.carerAlerts.forEach(a=>a.seen=true);if(t==='f-updates')D.familyUnseen=0;render();app.querySelector('.body')?.scrollTo(0,0)}
-function setRole(r){st.role=r;st.menu=false;if(r==='family')st.client='sam';document.querySelectorAll('[data-role]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.role===r));tab(TABS[r][0][0]);
- if(r==='family'&&D.familyUnseen)push('New update for Sam');if(r==='carer'&&D.carerAlerts.some(a=>!a.seen))push('Care plan changed');}
+function tab(t){stopMedia();st.resetArm=false;st.outArm=false;st.tab=t;st.stack=[t];if(t==='f-updates')D.updSeen=Date.now();render();app.querySelector('.body')?.scrollTo(0,0)}
+function setRole(r){st.role=r;st.menu=false;if(!C(st.client))st.client=D.clients[0]?.id||'';document.querySelectorAll('[data-role]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.role===r));tab(TABS[r][0][0]);
+ if(r==='family'&&famUnseen())push('New update from a carer');if(r==='carer'&&planAlerts().length)push('Care plan changed');}
 function toast(t){const e=app.querySelector('.toast');if(!e)return;e.textContent=t;e.classList.add('show');clearTimeout(st.toastT);st.toastT=setTimeout(()=>e.classList.remove('show'),2600)}
 function push(t){setTimeout(()=>{const e=app.querySelector('.push');if(!e)return;e.querySelector('b').textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),3200)},350)}
 function openForm(type){st.draft={t:nowHM()};if(type==='water')st.draft.drink='Water';if(type==='seizure')st.sz=null;if(type==='end'){go('endnote');return}go('form:'+type)}
 
 /* ---------- screens ---------- */
 /* ---------- trends (long-term charts) ---------- */
-const HIST={};
-const histFor=id=>HIST[id]??=(id==='sam'?sampleHistory('sam',rel(-7),52):[]);
 const RANGES=[[4,'4 weeks'],[13,'3 months'],[26,'6 months'],[52,'1 year']];
 const TORDER=['seizures','sleep','meals','water','bowel','mood'];
 const unitFmt=(k,v)=>v==null?'–':k==='water'?(v/1000).toFixed(1)+' L':k==='meals'||k==='bowel'?v+'%':String(v);
-function trendsScreen(){const c=st.role==='family'?C('sam'):CC();const n=st.trange||13;
- const logs=[...histFor(c.id),...D.logs.filter(l=>l.c===c.id)];
+function trendsScreen(){const c=CC();const n=st.trange||13;
+ const logs=D.logs.filter(l=>l.c===c.id);
  const sm=new Intl.DateTimeFormat('en-AU',{day:'numeric',month:'short',timeZone:'UTC'});
  const lbl=w=>sm.format(new Date(w+'T00:00:00Z'));
  const cards=TORDER.map(k=>{const m=METRICS[k],ser=weeklySeries(logs,c.id,k,TODAY,n),cmp=compareHalves(ser);
@@ -272,14 +196,14 @@ function trendsScreen(){const c=st.role==='family'?C('sam'):CC();const n=st.tran
   <div class="cols" role="img" aria-label="${esc(m.label)}, one bar a week, ${esc(m.unit)}">${ser.map(p=>`<span title="${lbl(p.week)}: ${unitFmt(k,p.value)}" style="height:${p.value==null?0:Math.max(3,p.value/mx*100)}%"${p.value==null?' class="none"':''}></span>`).join('')}</div>
   <div class="cx">${ser.filter((_,i)=>i%step===0).map(p=>`<span>${lbl(p.week)}</span>`).join('')}</div></div>`}).join('');
  const goals=(D.goals[c.id]||[]).map(g=>{const gl=logs.filter(l=>l.type==='goal'&&l.d?.g===g),did=gl.filter(l=>l.d.how==='Did it!').length;return`<li><b>${esc(g)}</b><br><span class="meta">${gl.length?`Tried ${gl.length} time${gl.length===1?'':'s'}${did?`, did it ${did===1?'once':did+' times'}`:''}`:'No logs yet'}</span></li>`}).join('');
- return{t:'Trends',sub:`${c.first} · one bar a week`,body:`
+ return{t:'Trends',sub:`${c.first} · one bar a week`,body:`${st.role==='family'?pickRow():''}
  <div class="seg" role="group" aria-label="How far back">${RANGES.map(([w,l])=>`<button data-act="trange" data-id="${w}" aria-pressed="${n===w}">${l}</button>`).join('')}</div>
  ${cards}
  ${goals?`<div class="card"><h3>NDIS goals</h3><ul class="glist">${goals}</ul></div>`:''}
- <p class="small mute">Before the last week, these numbers come from made-up sample history. Real trends build up as carers log.</p>`}}
+ <p class="small mute">${logs.length?'Built from every quick log carers save.':'Trends build up as carers use Quick log.'}</p>`}}
 const S={
 'c-today':()=>{const c=CC(),on=D.shift[c.id]==='on',sch=D.sched[c.id],dn=D.done[c.id]||[];const nx=sch.findIndex((_,k)=>!dn.includes(k));const hand=D.notes.find(n=>n.client===c.id);
- const al=D.carerAlerts.filter(a=>a.client===c.id&&!a.read);
+ const al=planAlerts(c.id).map(p=>({text:`${p.by} changed "${p.title}"`}));
  const h=+nowHM().slice(0,2),hi=h<5?'Good night':h<12?'Good morning':h<17?'Good afternoon':'Good evening',pc=sch.length?Math.round(dn.length/sch.length*100):0,sw=summary(c.id).w;
  return{t:c.name,sub:on?`On shift since ${fmt(D.shiftStart[c.id])}`:c.shift,menu:1,body:`
  <div class="hello"><div class="grow"><b>${hi}, ${esc(D.me.name)}</b><span>${esc(dayName(TODAY,1))} · ${on?`${esc(c.first)}'s shift is under way`:D.shift[c.id]==='done'?'Shift handed over':`Shift ${esc(c.shift.replace(/^Today /,'today '))}`}</span><span class="mini">${ic('drop')} ${(sw/1000).toFixed(2).replace(/0$/,'')} of ${c.water/1000} L water</span></div><div class="ring" style="--p:${pc}" role="img" aria-label="${dn.length} of ${sch.length} schedule items done"><span><b>${dn.length}/${sch.length}</b>done</span></div></div>
@@ -308,7 +232,7 @@ endnote:()=>{const c=CC(),d=st.draft;const L=todayLogs(c.id).filter(l=>l.by===D.
  <div class="card"><h3>Your shift, filled in for you</h3>${L.length?L.map(l=>`<div class="meta">${fmt(l.t)} · ${esc(F[l.type].l)}: ${esc(F[l.type].sum(l.d))}</div>`).join(''):'<p class="meta" style="margin:0">Nothing logged yet. Use the quick log tiles.</p>'}</div>
  <div class="lbl">Overall mood</div>${chips('mood',['Low','Okay','Good','Great'])}
  <div class="lbl">How was the shift?</div><textarea data-f="text" placeholder="Tap the mic to speak, or type…">${esc(d.text||'')}</textarea>
- <div class="two"><button class="btn alt" data-act="mic">${ic('mic')} Speak</button><button class="btn alt" data-act="photo">${ic('cam')} Photo${d.photos?` (${d.photos})`:''}</button></div>`,
+ <button class="btn alt" data-act="mic">${ic('mic')} Speak</button>`,
  foot:`<button class="btn" data-act="sendnote" ${d.mood?'':'disabled'}>Send to family and next carer</button>`}},
 handover:()=>{const c=CC(),d=st.draft,s=st.ho.step,base=baseName();st.cf=null;let body='';
  if(s===0){const L=todayLogs(c.id).filter(l=>l.by===D.me.name);
@@ -388,29 +312,28 @@ inc:id=>{const i=D.incidents.find(x=>x.id===id),fam=st.role==='family';return{t:
  <p class="meta">Reported by ${esc(i.by)}. Family and managers were alerted at the same time.${i.closedBy?` Closed by ${esc(i.closedBy)}.`:''}</p>`,
  foot:fam&&i.status==='Open'?`<button class="btn" data-act="closeinc" data-id="${id}">${ic('check')} Mark as handled</button>`:''}},
 incform:()=>{const s=st.inc.step,stp=INC[s];st.cf=stp.f;const d=st.draft;
- const body=s<5?fields(stp.f,true):`<div class="card"><p style="margin:0"><b>${esc(d.kind)}</b> · ${fmt(d.t)} · ${esc(d.where)}</p><p style="margin:6px 0 0">${esc(d.what)}</p><p class="meta" style="margin:6px 0 0">Hurt: ${esc(d.hurt)}${arr(d.body).length?' ('+esc(arr(d.body).join(', '))+')':''}<br>Done: ${esc(arr(d.act).join(', '))}${d.more?'. '+esc(d.more):''}</p></div><p class="small">Sending alerts <b>Anita (family)</b> and <b>managers</b> at the same time. No review step.</p>`;
+ const body=s<5?fields(stp.f,true):`<div class="card"><p style="margin:0"><b>${esc(d.kind)}</b> · ${fmt(d.t)} · ${esc(d.where)}</p><p style="margin:6px 0 0">${esc(d.what)}</p><p class="meta" style="margin:6px 0 0">Hurt: ${esc(d.hurt)}${arr(d.body).length?' ('+esc(arr(d.body).join(', '))+')':''}<br>Done: ${esc(arr(d.act).join(', '))}${d.more?'. '+esc(d.more):''}</p></div><p class="small">Sending alerts <b>family</b> and <b>managers</b> at the same time. No review step.</p>`;
  return{t:'Report incident',sub:`Step ${s+1} of 6 · ${CC().name}`,body:`<div class="steps">${INC.map((_,k)=>`<span class="${k<=s?'on':''}"></span>`).join('')}</div><h3 style="margin:4px 0 0;font-size:1.15em">${stp.h}</h3>${body}<p class="small mute">Saved as you go.</p>`,
  foot:s<5?`<div class="two">${s?'<button class="btn alt red" data-act="incprev">Back</button>':''}<button class="btn red" data-act="incnext" ${ok(stp.f)?'':'disabled'}>Next</button></div>`:`<button class="btn red" data-act="incsend">${ic('alert')} Send incident</button>`}},
-'c-week':()=>({t:'My week',sub:`${D.me.name} · CCDAS`,body:D.week.map(w=>`<button class="row${w[1]===st.client?' cur':''}" data-act="pick" data-id="${w[1]}"><span class="av">${C(w[1]).ini}</span><span class="grow"><b>${dayName(w[0],1)}</b><i>${C(w[1]).name} · ${w[2]}</i></span>${ic('next')}</button>`).join('')+'<p class="small mute">Rostering comes in a later version. This shows your shifts only.</p>'}),
 /* family */
-'f-updates':()=>{const items=[...D.notes.filter(n=>n.client==='sam').map(n=>({d:n.day,o:n.ord||0,h:noteCard(n)})),...D.incidents.filter(i=>i.client==='sam').map(i=>({d:i.day,o:i.ord||0,h:incCard(i)}))].sort((a,b)=>b.d.localeCompare(a.d)||b.o-a.o);
- const open=D.incidents.filter(i=>i.client==='sam'&&i.status==='Open').length;
- return{t:'Updates for Sam',sub:open?`${open} open incident${open>1?'s':''}`:'Newest first',body:`<div class="sec"><h3>Sam's day so far</h3><button class="tl" data-go="c-log">Full log</button></div>${sumCard('sam')}<div class="sec"><h3>Notes and incidents</h3></div>`+items.map(x=>x.h).join(''),foot:`<button class="btn alt" data-go="export">${ic('file')} Export PDF</button>`}},
+'f-updates':()=>{const c=CC();const items=[...D.notes.filter(n=>n.client===c.id).map(n=>({d:n.day,o:n.ord||0,h:noteCard(n)})),...D.reports.filter(n=>n.client===c.id).map(n=>({d:n.day,o:n.ord||0,h:noteCard(n)})),...D.incidents.filter(i=>i.client===c.id).map(i=>({d:i.day,o:i.ord||0,h:incCard(i)}))].sort((a,b)=>b.d.localeCompare(a.d)||b.o-a.o);
+ const open=D.incidents.filter(i=>i.client===c.id&&i.status==='Open').length;
+ return{t:`Updates for ${c.first}`,sub:open?`${open} open incident${open>1?'s':''}`:'Newest first',body:`${pickRow()}<div class="sec"><h3>${esc(c.first)}'s day so far</h3><button class="tl" data-go="c-log">Full log</button></div>${sumCard(c.id)}<div class="sec"><h3>Notes and incidents</h3></div>`+(items.map(x=>x.h).join('')||`<p class="empty">No notes yet. Carers' handovers and incidents show here.</p>`),foot:`<button class="btn alt" data-go="export">${ic('file')} Export PDF</button>`}},
 note:id=>{const n=(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)),fam=st.role==='family';return{t:n.kind,sub:n.when+' · '+C(n.client).name,body:`<div class="card"><p style="margin:0 0 8px">${esc(n.text)}</p><p class="meta" style="margin:0">Mood: <b>${esc(n.mood)}</b>${n.language?` · spoke ${esc(n.language)}`:''}${n.confirmed?' · read back and confirmed':''}</p>${n.sum&&n.sum.length?`<hr style="border:0;border-top:1px solid var(--line)">${n.sum.map(x=>`<div class="meta">${esc(x)}</div>`).join('')}`:''}</div>
  ${n.checklist?`<div class="card"><h3>Checklist</h3>${CHECKLIST.map(i=>`<div class="meta"><b>${esc(i.label)}:</b> ${esc(answerText(n.checklist[i.key])||'not answered')}</div>`).join('')}</div>`:''}
  ${n.unclear?`<div class="warn">${ic('alert')}<span>Unclear: ${esc(n.unclear)}</span></div>`:''}
  ${n.originalText?`<div class="card"><h3>Original words (${esc(n.language)})</h3><p style="margin:0">${esc(n.originalText)}</p></div>`:''}
- ${n.audioFile?`<div class="card media" data-media="${esc(n.id)}"><h3>Voice note and ID video</h3><p class="fname">${esc(n.audioFile)}<br>${esc(n.videoFile||'')}</p><div class="mbox">${n.media?'<p class="meta">Loading…</p>':'<p class="meta">Sample note: no real recording.</p>'}</div></div>`:''}
+ ${n.audioFile?`<div class="card media" data-media="${esc(n.id)}"><h3>Voice note and ID video</h3><p class="fname">${esc(n.audioFile)}<br>${esc(n.videoFile||'')}</p><div class="mbox">${n.media?'<p class="meta">Loading…</p>':'<p class="meta">No recording.</p>'}</div></div>`:''}
  ${n.photos?`<div class="photos">${Array.from({length:n.photos},()=>`<div class="photo">${ic('cam')}</div>`).join('')}</div>`:''}
  <p class="meta">From ${esc(n.by)} (carer)</p>${n.replies.map(r=>`<div class="reply"><b>${esc(r.by)}:</b> ${esc(r.text)}</div>`).join('')}
  ${fam?`<div class="lbl">Reply to ${esc(n.by)}</div><textarea data-f="reply" style="min-height:70px" placeholder="Say thanks or ask a question…"></textarea>`:''}`,
  foot:fam?`<div class="two"><button class="btn alt" data-act="thanks" data-id="${id}" ${n.thanks?'disabled':''}>${ic('heart')} ${n.thanks?'Thanked':'Thanks'}</button><button class="btn" data-act="reply" data-id="${id}">Reply</button></div>`:''}},
-'f-plan':()=>{const ps=D.plan.filter(p=>p.client==='sam');const cats=[...new Set(ps.map(p=>p.cat))];return{t:"Sam's care plan",sub:'Carers are alerted when you change it',body:cats.map(c=>`<div class="sec"><h3>${esc(c)}</h3></div>`+ps.filter(p=>p.cat===c).map(p=>`<button class="note" data-go="pedit:${p.id}"><b>${esc(p.title)}</b><p>${esc(p.body)}</p><span class="ver">Changed by ${esc(p.by)}, ${esc(p.date)}${p.old.length?` · ${p.old.length} old version${p.old.length>1?'s':''}`:''}</span></button>`).join('')).join(''),foot:`<button class="btn" data-go="pedit:new">${ic('plus')} Add instruction</button>`}},
+'f-plan':()=>{const c=CC();const ps=D.plan.filter(p=>p.client===c.id);const cats=[...new Set(ps.map(p=>p.cat))];return{t:`${c.first}'s care plan`,sub:'Carers are alerted when you change it',body:pickRow()+(ps.length?'':'<p class="empty">No instructions yet. Add the things a new carer must know.</p>')+cats.map(c=>`<div class="sec"><h3>${esc(c)}</h3></div>`+ps.filter(p=>p.cat===c).map(p=>`<button class="note" data-go="pedit:${p.id}"><b>${esc(p.title)}</b><p>${esc(p.body)}</p><span class="ver">Changed by ${esc(p.by)}, ${esc(p.date)}${p.old.length?` · ${p.old.length} old version${p.old.length>1?'s':''}`:''}</span></button>`).join('')).join(''),foot:`<button class="btn" data-go="pedit:new">${ic('plus')} Add instruction</button>`}},
 pedit:id=>{const p=D.plan.find(x=>x.id===id)||{title:'',body:'',cat:'',old:[]};if(st.draft._p!==id){st.draft={_p:id,ptitle:p.title,pbody:p.body,cat:p.cat||'Routines'}}st.cf=[];return{t:id==='new'?'New instruction':'Edit instruction',body:`<div class="lbl">Section</div>${chips('cat',['Medicines','Seizures','Eating and drinking','Toilet','Calming','Routines','Recipes'])}
  <div class="lbl">Title</div><input type="text" data-f="ptitle" value="${esc(st.draft.ptitle)}" placeholder="e.g. Bedtime routine">
  <div class="lbl">Instruction</div><textarea data-f="pbody" placeholder="Plain words, like you'd tell a new carer.">${esc(st.draft.pbody)}</textarea>
  ${p.old.length?`<div class="lbl">Old versions (kept forever)</div>${p.old.slice().reverse().map(o=>`<div class="card"><del>${esc(o.body)}</del><div class="ver">${esc(o.by)}, ${esc(o.date)}</div></div>`).join('')}`:''}
- <p class="small mute">Saving alerts every carer on Sam's team.</p>`,foot:`<button class="btn" data-act="psave" data-id="${id}">${ic('check')} Save and alert carers</button>`}},
+ <p class="small mute">Saving alerts every carer on ${esc(CC().first)}'s team.</p>`,foot:`<button class="btn" data-act="psave" data-id="${id}">${ic('check')} Save and alert carers</button>`}},
 /* setup: people we support, schedule, medicines, goals (family and managers) */
 pset:id=>{const c=C(id);if(!c)return S.empty();const n=k=>(D[k][id]||[]).length,pl=D.plan.filter(p=>p.client===id).length;
  return{t:c.name,sub:'Set up for carers',body:`<div class="pills">${c.flags.map(f=>`<span class="tag sand">${esc(f)}</span>`).join('')||'<span class="meta">No needs added yet</span>'}</div>
@@ -455,12 +378,12 @@ gedit:id=>{const c=C(id);if(!c)return S.empty();const gs=D.goals[id]||[];st.cf=[
 'f-progress':()=>trendsScreen(),
 trends:()=>trendsScreen(),
 export:()=>{st.draft.from??=addD(TODAY,-30);st.draft.to??=TODAY;st.draft.inc??=['Shift notes','Incidents','Daily charts','Photos'];st.cf=[];
- const n=D.notes.filter(x=>x.client==='sam'&&x.day>=st.draft.from&&x.day<=st.draft.to).length,i=D.incidents.filter(x=>x.client==='sam'&&x.day>=st.draft.from&&x.day<=st.draft.to).length;
+ const n=D.notes.filter(x=>x.client===st.client&&x.day>=st.draft.from&&x.day<=st.draft.to).length,i=D.incidents.filter(x=>x.client===st.client&&x.day>=st.draft.from&&x.day<=st.draft.to).length;
  return{t:'Export notes',sub:'For NDIS reviews',body:`<div class="two"><div><div class="lbl">From</div><input type="date" data-f="from" value="${esc(st.draft.from)}"></div><div><div class="lbl">To</div><input type="date" data-f="to" value="${esc(st.draft.to)}"></div></div>
  <div class="lbl">Include</div>${chips('inc',['Shift notes','Incidents','Daily charts','Seizure log','Photos'],true)}<p><b>${n} notes, ${i} incident${i===1?'':'s'}</b></p>`,foot:`<button class="btn" data-go="pdf">${ic('file')} Make PDF</button>`}},
-pdf:()=>{const inc=arr(st.draft.inc),f=st.draft.from,t=st.draft.to;const ns=inc.includes('Shift notes')?D.notes.filter(x=>x.client==='sam'&&x.day>=f&&x.day<=t):[];const is=inc.includes('Incidents')?D.incidents.filter(x=>x.client==='sam'&&x.day>=f&&x.day<=t):[];
- const sz=inc.includes('Seizure log')?D.logs.filter(l=>l.c==='sam'&&l.type==='seizure'&&l.day>=f&&l.day<=t):[];
- return{t:'PDF preview',sub:'Save PDF opens the print screen',body:`<div class="paper"><h4>Sam M. · care notes</h4><div>${esc(f)} to ${esc(t)} · CareNotes by CCDAS</div><hr>
+pdf:()=>{const inc=arr(st.draft.inc),f=st.draft.from,t=st.draft.to;const ns=inc.includes('Shift notes')?D.notes.filter(x=>x.client===st.client&&x.day>=f&&x.day<=t):[];const is=inc.includes('Incidents')?D.incidents.filter(x=>x.client===st.client&&x.day>=f&&x.day<=t):[];
+ const sz=inc.includes('Seizure log')?D.logs.filter(l=>l.c===st.client&&l.type==='seizure'&&l.day>=f&&l.day<=t):[];
+ return{t:'PDF preview',sub:'Save PDF opens the print screen',body:`<div class="paper"><h4>${esc(CC().name)} · care notes</h4><div>${esc(f)} to ${esc(t)} · CareNotes${CS.team?' · '+esc(CS.team.team):''}</div><hr>
  ${ns.map(n=>`<div class="pi"><b>${esc(n.when)} · ${esc(n.kind)}</b> (${esc(n.by)})<br>${esc(n.text)}</div>`).join('')}
  ${is.map(x=>`<div class="pi inc"><b>Incident · ${esc(x.when)} · ${esc(x.kind)}</b><br>${esc(x.what)}<br><i>${esc(x.action)}</i></div>`).join('')}
  ${sz.length?'<hr><b>Seizure log</b>'+sz.map(l=>`<div>${esc(l.day)} ${fmt(l.t)}: ${esc(F.seizure.sum(l.d))}</div>`).join(''):''}
@@ -496,7 +419,7 @@ people:()=>{const p=st.people;return{t:'People and invites',sub:CS.team?.team||'
  <p class="hint" style="margin-top:8px">Then send them the app link. They create an account with that email and join straight away.</p></div>
  ${st.inviteNote?`<div class="card soft"><p style="margin:0">${st.inviteNote}</p></div>`:''}`}},
 newpw:()=>({t:'Change password',body:`${authErr()}<div class="lbl">New password (at least 8 characters)</div><input type="password" data-f="pw" autocomplete="new-password">`,foot:`<button class="btn" data-act="setpw">${ic('check')} Save password</button>`}),
-me:()=>{const fam=st.role==='family';st.draft.melang??=D.me.lang;return{t:'Me',sub:fam?"Anita · Sam's mum · manager rights":`${D.me.name} · Carer, CCDAS`,body:`
+me:()=>{const fam=st.role==='family';st.draft.melang??=D.me.lang;return{t:'Me',sub:`${D.me.name||'You'} · ${ROLE[CS.team?.role]||(fam?'Family':'Carer')}${CS.team?' · '+CS.team.team:''}`,body:`
  ${cloudCard()}
  ${fam?'':`<div class="card"><h3>About you</h3><div class="lbl">Your first name</div><input type="text" data-f="mename" value="${esc(st.draft.mename??D.me.name)}" autocomplete="given-name">
  <div class="lbl">Language you speak your notes in</div>${chips('melang',LANGUAGES)}<button class="btn sm" style="margin-top:10px" data-act="mesave">${ic('check')} Save</button></div>`}
@@ -507,21 +430,22 @@ me:()=>{const fam=st.role==='family';st.draft.melang??=D.me.lang;return{t:'Me',s
  <button class="row" data-go="export">${ic('file')}<span class="grow"><b>Export PDF</b><i>For NDIS reviews</i></span>${ic('next')}</button>
  <button class="row" data-go="c-report">${ic('mic')}<span class="grow"><b>Shift reports</b><i>Voice notes, videos and weekly check</i></span>${ic('next')}</button>
  <button class="row" data-go="f-incidents">${ic('alert')}<span class="grow"><b>All incidents</b><i>Open and closed</i></span>${ic('next')}</button>
- <button class="row" data-go="provider">${ic('users')}<span class="grow"><b>Team and settings</b><i>Manager rights</i></span>${ic('next')}</button>`:''}
+ ${isAdmin()?`<button class="row" data-act="people">${ic('users')}<span class="grow"><b>People and invites</b><i>Invite carers and family</i></span>${ic('next')}</button>`:''}`:''}
  ${installCard()}
- <p class="small mute">${CS.team?`Saved on this phone and in ${esc(CS.team.team)}'s cloud.`:'Everything is saved on this phone only.'} People and notes in the sample are made up.</p>
- <button class="btn alt red" data-act="reset">${st.resetArm?'Tap again to delete everything':'Delete all data on this phone'}</button>
- <p class="small mute" style="text-align:center">CareNotes by CCDAS · version 0.5.0</p>`}},
-'f-incidents':()=>({t:'All incidents',sub:'Sam',body:D.incidents.filter(i=>i.client==='sam').map(incCard).join('')}),
-provider:()=>({t:'Team and settings',sub:'Manager rights',body:`<div class="lbl">Sam's team</div>${D.team.map(m=>`<div class="row"><span class="av">${m.n.slice(0,2).toUpperCase()}</span><span class="grow"><b>${m.n}</b><i>${m.r}</i></span></div>`).join('')}
- <div class="card"><div class="switch"><span>Incident reminders<br><span class="small mute">24 hour and 5 day, for registered providers</span></span><button class="tg" role="switch" aria-checked="${D.remind}" data-act="remind" aria-label="Incident reminders"></button></div></div>
- <p class="small mute">Manager rights need an extra login code.</p>`,foot:`<button class="btn alt">${ic('plus')} Invite someone</button>`})
+ ${sampleCard()}<p class="small mute">${CS.team?`Saved on this phone and in ${esc(CS.team.team)}'s cloud.`:'Everything is saved on this phone only.'}</p>
+ <p class="small mute" style="text-align:center">CareNotes by CCDAS · version 0.6.0</p>`}},
+'f-incidents':()=>({t:'All incidents',sub:CC().name,body:D.incidents.filter(i=>i.client===st.client).map(incCard).join('')||'<p class="empty">No incidents.</p>'})
 };
+function planAlerts(cid){return D.plan.filter(p=>(!cid||p.client===cid)&&p.at&&p.by!==D.me.name&&p.at>(D.since0||0)&&p.at>(D.planSeen[p.client]||0))}
+function famUnseen(){const since=Math.max(D.updSeen||0,D.since0||0);return[...D.notes,...D.reports,...D.incidents].filter(x=>x.at&&x.at>since&&x.by!==D.me.name).length}
+function pickRow(){return D.clients.length>1?`<div class="fchips" role="group" aria-label="Who">${D.clients.map(c=>`<button class="chip" data-act="fpick" data-id="${esc(c.id)}" aria-pressed="${c.id===st.client}">${esc(c.first)}</button>`).join('')}</div>`:''}
+const SAMPLE_IDS=new Set(['sam','rosa','jordan']);
+function sampleCard(){if(!isAdmin()||!D.clients.some(c=>SAMPLE_IDS.has(c.id)))return'';return`<div class="card"><h3>Old sample data</h3><p class="meta" style="margin:0 0 10px">Sam, Rosa and Jordan are made-up people from the demo. Remove them and their notes from the team.</p><button class="btn alt red" data-act="unsample">${st.unArm?'Tap again to remove':'Remove sample data'}</button></div>`}
 function tileStat(c,k){const L=todayLogs(c).filter(l=>l.type===k);const s=summary(c);
  if(k==='water')return`${(s.w/1000).toFixed(2).replace(/0$/,'')} L`;if(k==='meds')return`${s.med} of ${s.due}`;if(k==='seizure')return s.sz?`${s.sz} today`:'Start timer';
  if(k==='toilet'&&s.bw)return s.bw.day===TODAY?'BO today':'Last '+s.bw.day.slice(8)+'/'+s.bw.day.slice(5,7);
  return L.length?`${L.length} today`:'&nbsp;'}
-function planRead(isTab){const c=CC();const ps=D.plan.filter(p=>p.client===c.id);const cats=[...new Set(ps.map(p=>p.cat))];D.carerAlerts.forEach(a=>{if(a.client===c.id)a.read=true});
+function planRead(isTab){const c=CC();const ps=D.plan.filter(p=>p.client===c.id);const cats=[...new Set(ps.map(p=>p.cat))];D.planSeen[c.id]=Date.now();
  const meds=D.meds[c.id];
  return{t:`${c.first}'s care plan`,sub:'Read only for carers',menu:isTab,body:`<div class="pills">${c.flags.map(f=>`<span class="tag sand">${esc(f)}</span>`).join('')}</div>`+cats.map(k=>`<div class="sec"><h3>${esc(k)}</h3></div>`+ps.filter(p=>p.cat===k).map(p=>`<div class="card"><h3>${esc(p.title)}</h3><p style="margin:0 0 6px">${esc(p.body)}</p><span class="ver">Changed by ${esc(p.by)}, ${esc(p.date)}${p.fresh?' <span class="tag">New change</span>':''}</span></div>`).join('')).join('')+
  `<div class="sec"><h3>Medicine list</h3></div>${meds.map(m=>`<div class="row">${ic('pill')}<span class="grow"><b>${esc(m.name)}</b><i>${esc(m.dose)} · ${esc(m.when)}</i></span>${m.prn?'<span class="tag sand">If needed</span>':''}</div>`).join('')}`}}
@@ -541,13 +465,14 @@ let tick=null;
 const NOCLIENT=new Set(['me','people','cedit','newpw','howto','team','signin','signup','checkemail','empty']);
 function render(){
  if(!st.role&&st.auth){const s=S[st.auth]();app.innerHTML=`<div class="hd"><button class="ib" data-act="authback" aria-label="Back">${ic('back')}</button><h2>${esc(s.t)}${s.sub?`<small>${esc(s.sub)}</small>`:''}</h2></div><div class="body">${s.body}</div>${s.foot?`<div class="foot">${s.foot}</div>`:''}<div class="toast" role="status"></div>`;strip();return}
- if(!st.role){app.innerHTML=`<div class="welcome"><div class="mark">C</div><h1>CareNotes</h1><p class="mute" style="margin:0">by CCDAS</p><div class="feats"><span>Quick logs</span><span>Seizure timer</span><span>Voice reports</span><span>Family updates</span></div>${standalone()?'':`<button class="tl" data-act="${installEvt?'install':'howinstall'}">${ic('down')} ${installEvt?'Install the app':'How to put it on your home screen'}</button>`}<p>Who are you today?</p>
- <button class="btn" data-role-pick="carer">${ic('users')} I'm a carer (${esc(D.me.name)})</button><button class="btn alt" data-role-pick="family">${ic('heart')} I'm family (Anita)</button>
- ${cloudOn()?`<div class="or"><span>or use your team's account</span></div><button class="btn" data-act="auth" data-id="signin">${ic('user')} Sign in</button><button class="btn alt" data-act="auth" data-id="signup">${ic('plus')} Create account</button>`:''}
- <p class="small mute">Sample people and notes are made up. Switch any time at the top.</p></div>`;persist();strip();return}
+ if(!st.role){app.innerHTML=`<div class="welcome"><div class="mark">C</div><h1>CareNotes</h1><p class="mute" style="margin:0">Shift notes, care plans and updates for the whole care team</p>
+ <div class="feats"><span>Quick logs</span><span>Seizure timer</span><span>Voice reports</span><span>Family updates</span></div>
+ ${cloudOn()?`<button class="btn" data-act="auth" data-id="signin">${ic('user')} Sign in</button><button class="btn alt" data-act="auth" data-id="signup">${ic('plus')} Create account</button>
+ <p class="small mute">Family or manager? Create an account, then start your team. Carer? Create an account with the email you were invited with.</p>`:`<p class="warn">The cloud isn't set up for this copy of the app.</p>`}
+ ${standalone()?'':`<button class="tl" data-act="${installEvt?'install':'howinstall'}">${ic('down')} ${installEvt?'Install the app':'How to put it on your home screen'}</button>`}</div>`;persist();strip();return}
  if(!C(st.client))st.client=D.clients[0]?.id||'';
  const [k0,arg]=cur().split(':');const k=!D.clients.length&&!NOCLIENT.has(k0)?'empty':k0;const s=S[k](arg);const isTab=st.stack.length===1;
- const badge=t=>t==='c-today'&&D.carerAlerts.some(a=>!a.seen)?`<span class="badge tbadge">${D.carerAlerts.filter(a=>!a.seen).length}</span>`:t==='f-updates'&&D.familyUnseen?`<span class="badge">${D.familyUnseen}</span>`:'';
+ const pa=planAlerts().length,fu=famUnseen();const badge=t=>t==='c-today'&&pa?`<span class="badge tbadge">${pa}</span>`:t==='f-updates'&&fu?`<span class="badge">${fu}</span>`:'';
  const lead=!isTab?`<button class="ib" data-act="back" aria-label="Back">${ic('back')}</button>`:(st.role==='carer'?`<button class="ib" data-act="menu" aria-label="Clients and menu">${ic('menu')}</button>`:'');
  app.innerHTML=`<div class="push" role="status"><span class="logo">C</span><span><b></b><br><span class="small mute">CareNotes · now</span></span></div>
  <div class="hd">${lead}<h2>${esc(s.t)}${s.sub?`<small>${esc(s.sub)}</small>`:''}</h2>${s.right||''}</div>
@@ -561,9 +486,8 @@ function render(){
 function updT(){const e=document.getElementById('szt');if(!e||!st.sz)return;const sec=Math.floor((Date.now()-st.sz.start)/1000);e.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
  const w=document.getElementById('szw');if(sec>=300&&w&&!w.dataset.on){w.dataset.on=1;w.innerHTML='<b>Over 5 minutes.</b> Give midazolam as per the plan and call 000 now.'}}
 function drawer(){return`<div class="scrim" data-act="menu"></div><nav class="drawer" aria-label="Clients and menu"><div class="dh"><b>CareNotes</b><button class="ib" data-act="menu" aria-label="Close menu">${ic('x')}</button></div>
- <div class="dl"><div class="lbl">Your clients</div>${D.clients.map(c=>`<button class="row${c.id===st.client?' cur':''}" data-act="pick" data-id="${c.id}"><span class="av">${c.ini}</span><span class="grow"><b>${esc(c.name)}</b><i>${D.shift[c.id]==='on'?'On shift now':esc(c.shift)}</i></span></button>`).join('')}
- <div class="lbl">More</div><button class="row" data-act="mgo" data-id="c-week">${ic('cal')}<span class="grow"><b>My week</b><i>Your shifts</i></span></button>
- <button class="row" data-act="mgo" data-id="me">${ic('user')}<span class="grow"><b>Me and settings</b><i>Text size, dark mode</i></span></button></div></nav>`}
+ <div class="dl"><div class="lbl">Your clients</div>${D.clients.map(c=>`<button class="row${c.id===st.client?' cur':''}" data-act="pick" data-id="${c.id}"><span class="av">${c.ini}</span><span class="grow"><b>${esc(c.name)}</b><i>${D.shift[c.id]==='on'?'On shift now':esc(c.shift||'')}</i></span></button>`).join('')}
+ <div class="lbl">More</div> <button class="row" data-act="mgo" data-id="me">${ic('user')}<span class="grow"><b>Me and settings</b><i>Text size, dark mode</i></span></button></div></nav>`}
 
 /* ---------- actions ---------- */
 let ord=1;
@@ -590,7 +514,7 @@ invite:async()=>{saveFields();const d=st.draft,name=(d.iname||'').trim(),email=(
 uninvite:id=>busy(async()=>{const api=await getApi();await api.cancelInvite(id);await loadPeople()}),
 syncnow:()=>{SY?.sync()},
 setpw:async()=>{saveFields();const pw=st.draft.pw||'';if(pw.length<8){authFail('Use a password of at least 8 characters.');return}await busy(async()=>{const api=await getApi();await api.setPassword(pw);st.draft={};back();toast('Password changed')})},
-signout:async()=>{if(!st.outArm){st.outArm=true;render();return}SY?.stop();try{const api=await getApi();await api.signOut()}catch{}
+signout:async()=>{if(!st.outArm){st.outArm=true;render();return}if(SY){toast('Saving your last changes…');await SY.sync();if(SY.pending()){st.outArm=false;render();toast('Some changes have not reached the cloud yet. Connect to the internet, then sign out.');return}}leaving=true;SY?.stop();SY=null;for(const k of Object.keys(CS))delete CS[k];try{const api=await getApi();await api.signOut()}catch{}
  try{localStorage.removeItem(KEY);localStorage.removeItem('carenotes-cloud-v1');localStorage.setItem(UIKEY,JSON.stringify({fs:st.fs,dark:st.dark}));await db.clearNotes()}catch{}lastSaved='';location.reload()},
 howinstall:()=>{st.auth='howto';render()},
 install:async()=>{if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch{}installEvt=null;render()},
@@ -610,6 +534,10 @@ msave:arg=>{saveFields();const[cid,mid]=arg.split('|'),d=st.draft,name=String(d.
 mdel:arg=>{if(st.delArm!==arg){st.delArm=arg;render();return}st.delArm=null;const[cid,mid]=arg.split('|');D.meds[cid]=(D.meds[cid]||[]).filter(x=>x.id!==mid);st.draft={};back();toast('Medicine removed')},
 gadd:id=>{saveFields();const g=String(st.draft.gtext||'').trim();if(!g){toast('Type the goal first');return}(D.goals[id]||(D.goals[id]=[])).push(g);st.draft={};render();toast('Goal added')},
 gdel:k=>{const id=cur().split(':')[1];(D.goals[id]||[]).splice(+k,1);render()},
+fpick:id=>{st.client=id;const y=app.querySelector('.body').scrollTop;render();app.querySelector('.body').scrollTop=y},
+unsample:()=>{if(!st.unArm){st.unArm=true;render();return}st.unArm=false;const gone=x=>SAMPLE_IDS.has(x.client??x.c);
+ for(const k of ['logs','notes','incidents','plan','reports']){for(const x of D[k].filter(gone))if(x.id)D.deleted.push({id:x.id,kind:{logs:'log',notes:'note',incidents:'incident',plan:'plan',reports:'report'}[k]});D[k]=D[k].filter(x=>!gone(x))}
+ D.clients=D.clients.filter(c=>!SAMPLE_IDS.has(c.id));for(const id of SAMPLE_IDS){delete D.sched[id];delete D.meds[id];delete D.goals[id]}st.client=D.clients[0]?.id||'';render();toast('Sample data removed')},
 trange:id=>{st.trange=+id;const y=app.querySelector('.body').scrollTop;render();app.querySelector('.body').scrollTop=y},
 mgo:id=>{st.menu=false;go(id)},
 form:t=>openForm(t),
@@ -633,8 +561,8 @@ mic:()=>{const t=app.querySelector('[data-f=text],[data-f=what]');const R=window
  dict.onend=()=>{dict=null};try{dict.start();toast('Listening… tap Speak again to stop')}catch{dict=null}},
 photo:()=>{saveFields();st.draft.photos=(st.draft.photos||0)+1;render();toast('Photo added (sample)')},
 sendnote:()=>{saveFields();const d=st.draft,c=st.client;const sum=todayLogs(c).filter(l=>l.by===D.me.name).map(l=>`${fmt(l.t)} · ${F[l.type].l}: ${F[l.type].sum(l.d)}`);
- D.notes.unshift({id:'n'+Date.now(),client:c,by:D.me.name,when:nowStr(),day:TODAY,ord:ord++,kind:'Afternoon shift',mood:d.mood,text:(d.text||'').trim()||`${C(c).first} had a ${d.mood.toLowerCase()} shift.`,sum,photos:d.photos||0,replies:[],thanks:false});
- D.shift[c]='done';const dn=D.done[c]||(D.done[c]=[]);const e=D.sched[c].findIndex(s=>s[2]==='end');if(e>=0&&!dn.includes(e))dn.push(e);if(c==='sam')D.familyUnseen++;st.draft={};st.stack=[st.tab];render();toast('Sent. Family and next carer can read it.')},
+ D.notes.unshift({id:rid('n'),at:Date.now(),client:c,by:D.me.name,when:nowStr(),day:TODAY,ord:ord++,kind:KIND[D.shiftType[c]||guessShift()],mood:d.mood,text:(d.text||'').trim()||`${C(c).first} had a ${d.mood.toLowerCase()} shift.`,sum,photos:d.photos||0,replies:[],thanks:false});
+ D.shift[c]='done';const dn=D.done[c]||(D.done[c]=[]);const e=D.sched[c].findIndex(s=>s[2]==='end');if(e>=0&&!dn.includes(e))dn.push(e);st.draft={};st.stack=[st.tab];render();toast('Sent. Family and next carer can read it.')},
 endstart:()=>{stopMedia();st.draft={lang:D.me.lang,...prefill(st.client)};st.ho={step:0,audio:null,video:null};go('handover')},
 hoprev:()=>{saveFields();stopMedia();st.ho.step--;render();app.querySelector('.body').scrollTo(0,0)},
 honext:()=>{saveFields();if(!hoOk())return;stopMedia();st.ho.step++;render();app.querySelector('.body').scrollTo(0,0)},
@@ -650,10 +578,10 @@ vid:async()=>{if(video?.startedAt){clearInterval(recT);const r=video;video=null;
  try{video=new VideoRecorder();render();await video.preview(document.getElementById('cam'))}catch{video?.release();video=null;render();toast('Please allow the camera, then try again');return}},
 readback:()=>{saveFields();const s=window.speechSynthesis;if(!s){toast('Read aloud is not available on this phone');return}s.cancel();const u=new SpeechSynthesisUtterance(st.draft.text||'The English note is empty.');u.lang='en-AU';u.rate=.9;s.speak(u)},
 confirm:()=>{saveFields();st.draft.confirmed=!st.draft.confirmed;const y=app.querySelector('.body').scrollTop;render();app.querySelector('.body').scrollTop=y},
-hosend:async()=>{const d=st.draft,c=st.client,type=D.shiftType[c]||guessShift(),base=baseName(),id='n'+Date.now();
+hosend:async()=>{const d=st.draft,c=st.client,type=D.shiftType[c]||guessShift(),base=baseName(),id=rid('r');
  try{await db.putNote({id,audioBlob:st.ho.audio,videoBlob:st.ho.video})}catch{toast('Could not save the recordings on this phone');return}
  const sum=todayLogs(c).filter(l=>l.by===D.me.name).map(l=>`${fmt(l.t)} · ${F[l.type].l}: ${F[l.type].sum(l.d)}`);const text=String(d.text).trim();
- D.reports.unshift({id,client:c,by:D.me.name,when:nowStr(),day:TODAY,kind:KIND[type]+' report',mood:d.mood,text,sum,photos:0,replies:[],thanks:false,media:true,
+ D.reports.unshift({id,at:Date.now(),client:c,by:D.me.name,when:nowStr(),day:TODAY,kind:KIND[type]+' report',mood:d.mood,text,sum,photos:0,replies:[],thanks:false,media:true,
   date:TODAY,shift:type,start:D.shiftStart[c]||'',end:nowHM(),worker:D.me.name,language:d.lang||D.me.lang,checklist:answers(),englishNote:text,originalText:String(d.orig||'').trim(),unclear:String(d.unclear||'').trim(),confirmed:true,
   audioFile:`${base}.wav`,videoFile:`${base}.${extensionFor(st.ho.video.type)}`});
  st.draft={};st.ho=null;st.stack=[st.tab];render();toast('Report sent')},
@@ -669,18 +597,18 @@ wpdf:()=>{const r=st.wc,c=CC();const made=new Date().toLocaleString('en-AU',{tim
  <p>${CHECKLIST.map(i=>`<b>${i.label}:</b> ${esc(answerText(n.checklist?.[i.key])||'not answered')}`).join(' · ')}</p><p>${esc(n.englishNote)}</p>${n.unclear?`<p><b>Unclear:</b> ${esc(n.unclear)}</p>`:''}
  <p class="meta">Files: ${esc(n.audioFile||'no voice note')}, ${esc(n.videoFile||'no video')}</p></article>`).join('')}<p class="meta">CareNotes by CCDAS. Confidential: personal and health information.</p>`,`${c.first}_week_${r.monday}`)},
 mesave:()=>{saveFields();const n=String(st.draft.mename||'').trim();if(!n){toast('Add your name');return}D.me.name=n;if(st.draft.melang)D.me.lang=st.draft.melang;st.draft={};render();toast('Saved')},
-reset:async()=>{if(!st.resetArm){st.resetArm=true;render();return}try{localStorage.removeItem(KEY);localStorage.removeItem(UIKEY);await db.clearNotes()}catch{}location.reload()},
+reset:async()=>{if(!st.resetArm){st.resetArm=true;render();return}leaving=true;try{localStorage.removeItem(KEY);localStorage.removeItem(UIKEY);await db.clearNotes()}catch{}location.reload()},
 incstart:()=>{st.inc={step:0};st.draft={t:nowHM()};go('incform')},
 incnext:()=>{saveFields();if(!ok(INC[st.inc.step].f))return;st.inc.step++;render();app.querySelector('.body').scrollTo(0,0)},
 incprev:()=>{saveFields();st.inc.step--;render()},
-incsend:()=>{const d=st.draft;D.incidents.unshift({id:'i'+Date.now(),client:st.client,kind:d.kind,when:'Today, '+fmt(d.t),day:TODAY,ord:ord++,where:d.where,wit:d.wit,what:d.what.trim(),action:arr(d.act).join(', ')+(d.more?'. '+d.more:''),hurt:d.hurt,body:d.hurt==='No'?[]:arr(d.body),by:'Priya',status:'Open'});
- if(st.client==='sam')D.familyUnseen++;st.draft={};st.stack.pop();render();toast('Sent. Family and managers alerted.')},
-closeinc:id=>{const i=D.incidents.find(x=>x.id===id);i.status='Closed';i.closedBy='Anita';render();toast('Marked as handled')},
+incsend:()=>{const d=st.draft;D.incidents.unshift({id:rid('i'),at:Date.now(),client:st.client,kind:d.kind,when:'Today, '+fmt(d.t),day:TODAY,ord:ord++,where:d.where,wit:d.wit,what:d.what.trim(),action:arr(d.act).join(', ')+(d.more?'. '+d.more:''),hurt:d.hurt,body:d.hurt==='No'?[]:arr(d.body),by:D.me.name,status:'Open'});
+ st.draft={};st.stack.pop();render();toast('Sent. Family and managers alerted.')},
+closeinc:id=>{const i=D.incidents.find(x=>x.id===id);i.status='Closed';i.closedBy=D.me.name;render();toast('Marked as handled')},
 thanks:id=>{(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)).thanks=true;render();toast('Thanks sent to the carer')},
-reply:id=>{saveFields();const t=(st.draft.reply||'').trim();if(!t){toast('Write a reply first');return}(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)).replies.push({by:'Anita',text:t});st.draft.reply='';render();toast('Reply sent')},
+reply:id=>{saveFields();const t=(st.draft.reply||'').trim();if(!t){toast('Write a reply first');return}(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)).replies.push({by:D.me.name,text:t});st.draft.reply='';render();toast('Reply sent')},
 psave:id=>{saveFields();const ti=(st.draft.ptitle||'').trim(),b=(st.draft.pbody||'').trim(),cat=st.draft.cat||'Routines';if(!ti||!b){toast('Add a title and instruction');return}
- let p=D.plan.find(x=>x.id===id);if(p){if(p.body!==b)p.old.push({body:p.body,by:p.by,date:p.date});Object.assign(p,{title:ti,body:b,cat,by:'Anita',date:shortDay(TODAY),fresh:true})}else D.plan.push({id:'p'+Date.now(),client:'sam',cat,title:ti,body:b,by:'Anita',date:shortDay(TODAY),old:[],fresh:true});
- D.carerAlerts.push({client:'sam',text:`Anita changed "${ti}"`,seen:false,read:false});st.draft={};back();toast('Saved. Sam’s carers alerted.')},
+ let p=D.plan.find(x=>x.id===id);if(p){if(p.body!==b)p.old.push({body:p.body,by:p.by,date:p.date});Object.assign(p,{title:ti,body:b,cat,by:D.me.name,date:shortDay(TODAY),fresh:true,at:Date.now()})}else D.plan.push({id:rid('p'),client:st.client,cat,title:ti,body:b,by:D.me.name,date:shortDay(TODAY),old:[],fresh:true,at:Date.now()});
+ st.draft={};back();toast(`Saved. ${CC().first}'s carers alerted.`)},
 pdfdone:()=>{const p=app.querySelector('.paper');if(p)printHtml(p.innerHTML,'CareNotes export')},
 fs:()=>{st.fs=st.fs>17?17:21;app.style.setProperty('--fs',st.fs+'px');render()},
 dark:()=>{setDark(!st.dark);render()},
@@ -688,19 +616,9 @@ remind:()=>{D.remind=!D.remind;render()},
 del:()=>A.reset()
 };
 
-/* ---------- sample notes get the brief's fields; dates follow today ---------- */
-const SH={'Morning shift':['AM','07:00','11:00'],'Afternoon shift':['PM','14:00','18:00']};
-const OKC={meals:{value:'Eaten'},meds:{value:'Given as charted'},activities:{value:'Done'},seizures:{value:'None'},incidents:{value:'None'}};
-D.reports=[];
-D.notes.forEach(n=>{const s=SH[n.kind]||SH['Afternoon shift'];const tm=n.when.replace(/^\S+\s/,'');n.when=(n.day===TODAY?'Today':dayName(n.day).slice(0,3))+' '+tm;
- const base=shiftBaseName({client:C(n.client).first,date:n.day,shift:s[0],worker:n.by});
- D.reports.push({id:'r'+n.id.slice(1),client:n.client,by:n.by,when:n.when,day:n.day,kind:n.kind+' report',mood:n.mood,text:n.text,sum:[],photos:0,replies:[],thanks:false,date:n.day,shift:s[0],start:s[1],end:s[2],worker:n.by,language:n.by==='Priya'?'Telugu':'English',checklist:{...OKC},englishNote:n.text,originalText:'',unclear:'',confirmed:true,audioFile:base+'.wav',videoFile:base+'.mp4'})});
-{const n2=D.reports.find(n=>n.id==='r2');if(n2)n2.checklist.seizures={value:'Yes',details:'4:10 pm, 1 min 40, slept after'};
- const n5=D.reports.find(n=>n.id==='r5');if(n5){n5.checklist.meds={value:'Missed or refused',details:'Movicol refused at 3 pm'};n5.unclear='name of the back cream'}}
-D.incidents.forEach(i=>{i.when=dayName(i.day,1)+', '+i.when.split(', ').pop()});
 const KEY='carenotes-data-v2',UIKEY='carenotes-ui-v1';
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.v===1)Object.assign(D,s.D)}catch{}
-if(!D.reports)D.reports=[];
+for(const k of ['reports','deleted','logs','notes','incidents','plan','clients'])if(!Array.isArray(D[k]))D[k]=[];for(const k of ['sched','meds','goals','done','shift','shiftStart','shiftType','planSeen'])if(!D[k]||typeof D[k]!=='object')D[k]={};
 if(D.shiftDay!==TODAY){D.shift={};D.done={};D.shiftType={};D.shiftDay=TODAY}
 /* ---------- install as an app ---------- */
 let installEvt=null;
@@ -725,9 +643,9 @@ async function loadPeople(){try{const api=await getApi();st.people=await api.peo
 async function afterSignIn(user){if(!user)return;CS.user=user;const api=await getApi();const teams=await api.teams();
  const t=teams.find(x=>x.id===CS.team?.id)||teams[0];
  if(!t){CS.team=null;saveCloudState(CS);openAuth('team');return}
- if(CS.team?.id!==t.id){CS.loaded=false;CS.since=null;CS.sent={};CS.media={}}
+ if(CS.team?.id!==t.id||CS.userId!==user.id){CS.userId=user.id;D.since0=Date.now();CS.loaded=false;CS.since=null;CS.sent={};CS.media={}}
  CS.team=t;saveCloudState(CS);startSync();
- st.auth=null;if(t.role==='carer')D.me.name=t.name;setRole(t.role==='carer'?'carer':'family');toast(`Signed in to ${t.team}`)}
+ st.auth=null;D.me.name=t.name;setRole(t.role==='carer'?'carer':'family');toast(`Signed in to ${t.team}`)}
 function startSync(){SY?.stop();SY=createSyncer({D,cs:CS,onChange:()=>{const b=app.querySelector('.body'),y=b?.scrollTop;render();const b2=app.querySelector('.body');if(b2&&y)b2.scrollTop=y},onStatus:(text,kind)=>{st.sync={text,kind};strip();const e=app.querySelector('.syncline');if(e){e.textContent=text;e.className='syncline '+kind}}});SY.start()}
 function cloudCard(){if(!cloudOn())return`<div class="card"><h3>Cloud</h3><p class="meta" style="margin:0">Not switched on yet. Everything stays on this phone.</p></div>`;
  if(!CS.user||!CS.team)return`<div class="card"><h3>Cloud</h3><p class="meta" style="margin:0 0 10px">Sign in so your notes are backed up and shared with your team.</p><button class="btn" data-act="auth" data-id="${CS.user?'team':'signin'}">${ic('user')} ${CS.user?'Join a team':'Sign in'}</button></div>`;
@@ -737,10 +655,11 @@ function cloudCard(){if(!cloudOn())return`<div class="card"><h3>Cloud</h3><p cla
  <div class="dl"><button class="btn alt sm" data-act="syncnow">${ic('check')} Sync now</button>${isAdmin()?`<button class="btn alt sm" data-act="people">${ic('users')} People</button>`:''}<button class="btn alt sm" data-go="newpw">${ic('pen')} Password</button></div>
  <button class="tl" data-act="signout">${st.outArm?'Tap again: sign out and clear this phone':'Sign out'}</button></div>`}
 function strip(){const t=document.querySelector('.topstrip');if(!t)return;const on=!!CS.team;t.classList.toggle('cloud',on);
- const sp=t.querySelector('span');if(sp)sp.textContent=on?`${CS.team.team} · ${st.sync.kind==='ok'?'saved':st.sync.kind==='wait'?'offline':st.sync.kind==='warn'?'check sync':'syncing'}`:'Sample data · view as'}
+ const sp=t.querySelector('span');if(sp)sp.textContent=on?`${CS.team.team} · ${st.sync.kind==='ok'?'saved':st.sync.kind==='wait'?'offline':st.sync.kind==='warn'?'check sync':st.sync.kind==='busy'?'saving…':'syncing'}`:'CareNotes'}
 let lastSaved='';
 function setDark(on){st.dark=on;document.documentElement.dataset.theme=on?'dark':'light';document.querySelector('[data-theme-toggle]')?.setAttribute('aria-pressed',on);persist()}
-function persist(){try{const j=JSON.stringify({v:1,D});if(j!==lastSaved){if(lastSaved)SY?.soon();lastSaved=j}localStorage.setItem(KEY,j);localStorage.setItem(UIKEY,JSON.stringify({role:st.role,client:st.client,fs:st.fs,dark:st.dark}))}catch{}}
+let leaving=false;
+function persist(){if(leaving)return;try{const j=JSON.stringify({v:1,D});if(j!==lastSaved){if(lastSaved&&SY){SY.soon();st.sync={text:'Saving…',kind:'busy'};strip()}lastSaved=j}localStorage.setItem(KEY,j);localStorage.setItem(UIKEY,JSON.stringify({role:st.role,client:st.client,fs:st.fs,dark:st.dark}))}catch{}}
 document.addEventListener('click',e=>{
  if(e.target.closest('[data-theme-toggle]')){setDark(!st.dark);render();return}
  const r=e.target.closest('[data-role],[data-role-pick]');if(r){setRole(r.dataset.role||r.dataset.rolePick);return}
@@ -757,9 +676,9 @@ app.addEventListener('input',e=>{const f=e.target.dataset.f;if(!f)return;st.draf
  if(st.ho&&cur()==='handover'){if(f==='text'){if(st.draft.confirmed){st.draft.confirmed=false;const c=app.querySelector('.ck2');if(c){c.setAttribute('aria-checked','false');c.querySelector('.box').innerHTML=''}}const w=document.getElementById('wc'),n=words(e.target.value);if(w)w.textContent=n?`${n} words${n<20?'. Try for at least 20.':''}`:''}
   const h=app.querySelector('.foot [data-act=honext]');if(h)h.disabled=!hoOk()}});
 app.addEventListener('change',e=>{if(e.target.type==='date'){saveFields();render()}});
-try{const u=JSON.parse(localStorage.getItem(UIKEY)||'null');if(u){st.fs=u.fs||17;st.dark=!!u.dark;app.style.setProperty('--fs',st.fs+'px');setDark(!!u.dark);if(u.client&&C(u.client))st.client=u.client;if(u.role){setRole(u.role)}}}catch{}
+try{const u=JSON.parse(localStorage.getItem(UIKEY)||'null');if(u){st.fs=u.fs||17;st.dark=!!u.dark;app.style.setProperty('--fs',st.fs+'px');setDark(!!u.dark);if(u.client&&C(u.client))st.client=u.client;if(u.role&&CS.team){setRole(u.role)}}}catch{}
 if(!st.role)render();
-if(cloudOn())(async()=>{try{const api=await getApi();const u=await api.session();if(!u){if(CS.user){CS.user=null;CS.team=null;saveCloudState(CS)}return}CS.user=u;if(CS.team){startSync();setRole(CS.team.role==='carer'?'carer':'family');api.teams().then(ts=>{const t=ts.find(x=>x.id===CS.team.id);if(t){CS.team=t;saveCloudState(CS);strip()}}).catch(()=>{})}else await afterSignIn(u)}catch{}})();
+if(cloudOn())(async()=>{try{const api=await getApi();const u=await api.session();if(!u){if(CS.user){CS.user=null;CS.team=null;saveCloudState(CS)}return}CS.user=u;if(CS.team){D.me.name=CS.team.name||D.me.name;startSync();setRole(CS.team.role==='carer'?'carer':'family');api.teams().then(ts=>{const t=ts.find(x=>x.id===CS.team.id);if(t){CS.team=t;saveCloudState(CS);strip()}}).catch(()=>{})}else await afterSignIn(u)}catch{}})();
 askPersistentStorage();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 }

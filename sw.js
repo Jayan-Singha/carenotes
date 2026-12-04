@@ -1,7 +1,7 @@
 // Service worker: keeps the app working with no signal (e.g. on a sleepover shift).
 // Bump VERSION when the list of files changes.
 
-const VERSION = 'carenotes-v0.5.1';
+const VERSION = 'carenotes-v0.6.0';
 const FILES = [
   './',
   './index.html',

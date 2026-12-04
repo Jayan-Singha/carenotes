@@ -53,7 +53,7 @@
     async push(team, rows) {
       await tick(); const s = load(); const sent = [];
       for (const r of rows) {
-        const row = { ...structuredClone(r), team_id: team, deleted: false, updated_at: now() };
+        const row = { ...structuredClone(r), team_id: team, deleted: !!r.deleted, updated_at: now() };
         const i = s.records.findIndex((x) => x.team_id === team && x.id === r.id);
         if (i >= 0) s.records[i] = row; else s.records.push(row);
         sent.push({ id: r.id, updated_at: row.updated_at });
