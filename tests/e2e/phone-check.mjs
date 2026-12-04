@@ -66,8 +66,10 @@ for (const width of [360, 390]) {
   await check('report step 4'); await act('honext'); await check('report step 5'); await act('hosend');
   await page.click('[data-go=wcheck]'); await check('weekly check'); await act('back');
   await page.click('[data-tab=c-log]'); await check('week');
+  await page.click('[data-go=trends]'); await check('trends'); await act('trange', '52'); await check('trends 1 year'); await act('back');
   await page.click('[data-tab=c-plan]'); await check('care plan');
   await page.click('.topstrip [data-role=family]'); await check('family updates');
+  await page.click('[data-tab=f-progress]'); await check('family trends');
   await page.click('[data-tab=me]'); await check('family me');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('carenotes-data-v2')).D.reports.length);
   if (saved < 1) problems.push(`${width}px: report was not saved`);

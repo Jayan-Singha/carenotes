@@ -7,6 +7,7 @@ import { SHIFTS, LANGUAGES, shiftBaseName, extensionFor, todayLocal } from './li
 import { CHECKLIST, missingItems, answerText, isAlert } from './lib/checklist.js';
 import { weeklyCheck } from './lib/checks.js';
 import { toCsv } from './lib/csv.js';
+import { METRICS, weeklySeries, compareHalves, trendSentence, sampleHistory } from './lib/trends.js';
 {
 const IC={
 back:'<path d="m15 18-6-6 6-6"/>',
@@ -247,6 +248,30 @@ function push(t){setTimeout(()=>{const e=app.querySelector('.push');if(!e)return
 function openForm(type){st.draft={t:nowHM()};if(type==='water')st.draft.drink='Water';if(type==='seizure')st.sz=null;if(type==='end'){go('endnote');return}go('form:'+type)}
 
 /* ---------- screens ---------- */
+/* ---------- trends (long-term charts) ---------- */
+const HIST={};
+const histFor=id=>HIST[id]??=(id==='sam'?sampleHistory('sam',rel(-7),52):[]);
+const RANGES=[[4,'4 weeks'],[13,'3 months'],[26,'6 months'],[52,'1 year']];
+const TORDER=['seizures','sleep','meals','water','bowel','mood'];
+const unitFmt=(k,v)=>v==null?'–':k==='water'?(v/1000).toFixed(1)+' L':k==='meals'||k==='bowel'?v+'%':String(v);
+function trendsScreen(){const c=st.role==='family'?C('sam'):CC();const n=st.trange||13;
+ const logs=[...histFor(c.id),...D.logs.filter(l=>l.c===c.id)];
+ const sm=new Intl.DateTimeFormat('en-AU',{day:'numeric',month:'short',timeZone:'UTC'});
+ const lbl=w=>sm.format(new Date(w+'T00:00:00Z'));
+ const cards=TORDER.map(k=>{const m=METRICS[k],ser=weeklySeries(logs,c.id,k,TODAY,n),cmp=compareHalves(ser);
+  const vals=ser.map(p=>p.value).filter(v=>v!=null),mx=Math.max(1,...vals),last=[...ser].reverse().find(p=>p.value!=null);
+  const tone=cmp.direction==='flat'||cmp.change==null?'':cmp.direction===m.good?'up':'dn';
+  const step=Math.ceil(n/4);
+  return`<div class="card trend"><div class="trh"><h3>${esc(m.label)}</h3><span class="tbig">${unitFmt(k,last?.value)}<small>${k==='water'?'a day':k==='seizures'?'last week':k==='sleep'?'hours':''}</small></span></div>
+  <p class="tline ${tone}">${esc(trendSentence(k,cmp))}</p>
+  <div class="cols" role="img" aria-label="${esc(m.label)}, one bar a week, ${esc(m.unit)}">${ser.map(p=>`<span title="${lbl(p.week)}: ${unitFmt(k,p.value)}" style="height:${p.value==null?0:Math.max(3,p.value/mx*100)}%"${p.value==null?' class="none"':''}></span>`).join('')}</div>
+  <div class="cx">${ser.filter((_,i)=>i%step===0).map(p=>`<span>${lbl(p.week)}</span>`).join('')}</div></div>`}).join('');
+ const goals=(D.goals[c.id]||[]).map(g=>{const gl=logs.filter(l=>l.type==='goal'&&l.d?.g===g),did=gl.filter(l=>l.d.how==='Did it!').length;return`<li><b>${esc(g)}</b><br><span class="meta">${gl.length?`Tried ${gl.length} time${gl.length===1?'':'s'}${did?`, did it ${did===1?'once':did+' times'}`:''}`:'No logs yet'}</span></li>`}).join('');
+ return{t:'Trends',sub:`${c.first} · one bar a week`,body:`
+ <div class="seg" role="group" aria-label="How far back">${RANGES.map(([w,l])=>`<button data-act="trange" data-id="${w}" aria-pressed="${n===w}">${l}</button>`).join('')}</div>
+ ${cards}
+ ${goals?`<div class="card"><h3>NDIS goals</h3><ul class="glist">${goals}</ul></div>`:''}
+ <p class="small mute">Before the last week, these numbers come from made-up sample history. Real trends build up as carers log.</p>`}}
 const S={
 'c-today':()=>{const c=CC(),on=D.shift[c.id]==='on',sch=D.sched[c.id],dn=D.done[c.id]||[];const nx=sch.findIndex((_,k)=>!dn.includes(k));const hand=D.notes.find(n=>n.client===c.id);
  const al=D.carerAlerts.filter(a=>a.client===c.id&&!a.read);
@@ -340,6 +365,7 @@ wcheck:()=>{const c=CC();const r=weeklyCheck(D.reports.filter(n=>n.client===c.id
  <div class="wk"><button class="ib" data-act="wk" data-id="-7" aria-label="Last week">${ic('back')}</button>${wk.map(d=>{const has=D.logs.some(l=>l.c===c.id&&l.day===d)||D.notes.some(n=>n.client===c.id&&n.day===d);const inc=D.incidents.some(x=>x.client===c.id&&x.day===d);
   return`<button class="dy${d===TODAY?' today':''}" data-act="day" data-id="${d}" aria-pressed="${d===day}" ${d>TODAY?'disabled':''} aria-label="${dayName(d,1)}">${dayName(d).slice(0,3)}<b>${+d.slice(8)}</b><i class="${inc?'red':has?'':'no'}"></i></button>`}).join('')}<button class="ib" data-act="wk" data-id="7" aria-label="Next week" ${wk[6]>=TODAY?'disabled':''}>${ic('next')}</button></div>
  <div class="sec"><h3>${day===TODAY?'Today, ':''}${dayName(day,1)}</h3>${day!==TODAY?`<button class="tl" data-act="day" data-id="${TODAY}">Back to today</button>`:''}</div>
+ <button class="row" data-go="trends">${ic('chart')}<span class="grow"><b>Trends</b><i>Seizures, sleep, meals and more, week by week</i></span>${ic('next')}</button>
  ${ns.length||is.length?'':`<p class="hint">No handover notes this day yet.</p>`}
  ${ns.map(noteCard).join('')}${is.map(incCard).join('')}
  <div class="sec"><h3>Day summary</h3></div>${sumCard(c.id,day)}
@@ -380,9 +406,8 @@ pedit:id=>{const p=D.plan.find(x=>x.id===id)||{title:'',body:'',cat:'',old:[]};i
  <div class="lbl">Instruction</div><textarea data-f="pbody" placeholder="Plain words, like you'd tell a new carer.">${esc(st.draft.pbody)}</textarea>
  ${p.old.length?`<div class="lbl">Old versions (kept forever)</div>${p.old.slice().reverse().map(o=>`<div class="card"><del>${esc(o.body)}</del><div class="ver">${esc(o.by)}, ${esc(o.date)}</div></div>`).join('')}`:''}
  <p class="small mute">Saving alerts every carer on Sam's team.</p>`,foot:`<button class="btn" data-act="psave" data-id="${id}">${ic('check')} Save and alert carers</button>`}},
-'f-progress':()=>{const w=[['Mood',[['Great',2],['Good',5],['Okay',3],['Low',1]],'shifts'],['Water each day',[['1.5 L+',9],['1 to 1.5 L',14],['Under 1 L',5]],'days'],['Sleep',[['Good',18],['Okay',8],['Restless',2]],'nights'],['Bowel (Bristol type)',[['Type 3 to 4',16],['Type 1 to 2',3],['Type 5 to 7',2]],'times']];
- return{t:'Progress',sub:'Last 4 weeks · Sam',body:`<div class="card"><h3>Seizures</h3><p style="margin:0"><b>2</b> this month, down from <b>4</b> last month. Longest 1 min 40.</p></div>`+w.map(([h,r,u])=>{const mx=Math.max(...r.map(x=>x[1]));return`<div class="card"><h3>${h}</h3><div class="bars">${r.map(([l,v])=>`<div class="bar"><span>${l}</span><div><span style="width:${v/mx*100}%"></span></div><em>${v}</em></div>`).join('')}</div><p class="small mute" style="margin:8px 0 0">Number of ${u}</p></div>`}).join('')+
- `<div class="card"><h3>NDIS goals</h3><p style="margin:0">Swim 10 m on his own: <b>did it twice</b><br>Make a sandwich: some progress<br>Ask for help with words: tried 6 times</p></div><p class="small mute">Sample numbers.</p>`}},
+'f-progress':()=>trendsScreen(),
+trends:()=>trendsScreen(),
 export:()=>{st.draft.from??=addD(TODAY,-30);st.draft.to??=TODAY;st.draft.inc??=['Shift notes','Incidents','Daily charts','Photos'];st.cf=[];
  const n=D.notes.filter(x=>x.client==='sam'&&x.day>=st.draft.from&&x.day<=st.draft.to).length,i=D.incidents.filter(x=>x.client==='sam'&&x.day>=st.draft.from&&x.day<=st.draft.to).length;
  return{t:'Export notes',sub:'For NDIS reviews',body:`<div class="two"><div><div class="lbl">From</div><input type="date" data-f="from" value="${esc(st.draft.from)}"></div><div><div class="lbl">To</div><input type="date" data-f="to" value="${esc(st.draft.to)}"></div></div>
@@ -465,6 +490,7 @@ const A={
 back,
 menu:()=>{st.menu=!st.menu;render()},
 pick:id=>{st.client=id;st.day=TODAY;st.menu=false;st.filter='All';tab('c-today');toast(`Now viewing ${C(id).first}`)},
+trange:id=>{st.trange=+id;const y=app.querySelector('.body').scrollTop;render();app.querySelector('.body').scrollTop=y},
 mgo:id=>{st.menu=false;go(id)},
 form:t=>openForm(t),
 sched:k=>{const s=D.sched[st.client][k];if(s[2]){openForm(s[2]);}else A.tick(k)},

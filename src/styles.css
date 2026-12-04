@@ -282,3 +282,18 @@ button.row:hover,.note:hover{border-color:var(--teal)}
 .rec audio,.rec .fname{width:100%}
 @keyframes pulse{0%{transform:scale(1);opacity:1}100%{transform:scale(1.35);opacity:0}}
 @media (prefers-reduced-motion:reduce){.recwrap.on::before{animation:none}.wave i{transition:none}}
+
+/* Trends: one bar a week */
+.seg{display:flex;gap:4px;padding:4px;border-radius:14px;background:var(--line);flex-wrap:wrap}
+.seg button{flex:1 1 0;min-height:40px;border:0;border-radius:10px;background:none;font-size:14px;font-weight:700;color:var(--mute);white-space:nowrap;padding:0 6px}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--teal);box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.trend{display:flex;flex-direction:column;gap:6px}
+.trh{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.trh h3{margin:0}
+.tbig{font-size:1.5em;font-weight:700;color:var(--teal);white-space:nowrap;line-height:1}
+.tbig small{font-size:13px;font-weight:400;color:var(--mute);margin-left:4px}
+.tline{margin:0;font-size:14px;color:var(--mute)}.tline.up{color:var(--teal)}.tline.dn{color:var(--coral)}
+.cols{display:flex;align-items:flex-end;gap:2px;height:84px;padding-top:4px;border-bottom:1px solid var(--line)}
+.cols span{flex:1 1 0;background:var(--teal);border-radius:3px 3px 0 0;opacity:.85}
+.cols span:last-child{opacity:1}.cols span.none{background:none}
+.cx{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+.glist{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px}
