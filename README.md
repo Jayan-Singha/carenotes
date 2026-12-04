@@ -63,3 +63,6 @@ Notes hold personal and health information. Follow the NDIS Code of Conduct and 
 Real data must only live in the approved storage (Google Drive with named-people access, kept 7 years), never in this repository.
 
 Copyright © CCDAS (Complex Care Disability Services). All rights reserved.
+
+## Cloud (optional)
+Sign-up, sign-in, invite-only teams and sync run on Supabase (Sydney). Without keys in `src/config.js` the app runs on sample data, on the phone only. Setup: [docs/CLOUD_SETUP.md](docs/CLOUD_SETUP.md).
