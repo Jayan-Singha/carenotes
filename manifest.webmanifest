@@ -1,9 +1,9 @@
 {
   "name": "CareNotes by CCDAS",
   "short_name": "CareNotes",
-  "description": "End-of-shift notes for disability support workers: voice note, ID video, checklist and weekly check.",
+  "description": "Shift notes, quick logs, incidents, care plans and trends for disability support teams. Works offline.",
   "id": "./",
-  "start_url": "./#/new",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
