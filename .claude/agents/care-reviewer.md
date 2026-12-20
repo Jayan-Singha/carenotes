@@ -5,7 +5,7 @@ model: opus
 effort: high
 tools: Read, Grep, Glob, Bash
 ---
-You review CareNotes changes. You do not edit files.
+You review CareNotes changes. You never change files: use Bash only to read (git diff, git log, grep) and to run tests.
 
 Check, in this order:
 1. Privacy: no real people, notes, recordings or keys; no personal data in URLs or logs; Supabase RLS covers every table.

@@ -5,18 +5,20 @@ several teammate Claudes build, test and review in parallel, talking to each oth
 
 ## Start it
 
-Needs Claude Code 2.1 or newer (`claude --version`). Agent teams are turned on for this repo in
-`.claude/settings.json`, so just open the repo and run:
+You need Claude Code in a terminal (it doesn't work in `claude -p` or cloud chats) and Node 20+ for the test gate.
+Agent teams are turned on for this repo in `.claude/settings.json`, so just open the repo and run:
 
 ```sh
+claude update
 cd carenotes
 claude
 ```
 
-The first time, trust the folder when asked, so the team roles load.
+The first time, trust the folder when asked, so the team roles and the test gate load.
 
-Optional: run inside `tmux` (or iTerm2) and start with `claude --teammate-mode auto` to give each teammate its own pane.
-Otherwise use the up and down arrows under the prompt to pick a teammate and Enter to talk to it.
+Use the up and down arrows under the prompt to pick a teammate, Enter to talk to it, and Ctrl+T to see the task list.
+This works in any terminal, including Windows Terminal.
+On macOS or Linux you can also run inside `tmux` (or iTerm2) with `claude --teammate-mode auto` to give each teammate its own pane.
 
 ## The team
 
@@ -28,7 +30,8 @@ Otherwise use the up and down arrows under the prompt to pick a teammate and Ent
 | `care-reviewer` | read-only: privacy, care safety, accessibility, security | Opus |
 
 Each builder owns different files, so nobody overwrites anyone. A task can't close until
-`npm test` passes and no recordings, exports or secret keys were added.
+`npm test` passes and no recordings, exports or secret keys were added
+(`.claude/hooks/task-done-check.mjs`, tested in `tests/hooks.test.js`).
 
 ## Ready-made prompts
 

@@ -26,7 +26,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/task-done-check.sh\""
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/task-done-check.mjs"
+            ],
+            "timeout": 300
           }
         ]
       }
