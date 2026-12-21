@@ -5,7 +5,8 @@
 insert into auth.users (id, email, raw_user_meta_data) values
  ('00000000-0000-0000-0000-00000000000a', 'anita@example.com', '{"name":"Anita"}'),
  ('00000000-0000-0000-0000-00000000000b', 'priya@example.com', '{"name":"Priya"}'),
- ('00000000-0000-0000-0000-00000000000c', 'stranger@example.com', '{"name":"Stranger"}');
+ ('00000000-0000-0000-0000-00000000000c', 'stranger@example.com', '{"name":"Stranger"}'),
+ ('00000000-0000-0000-0000-00000000000d', 'fay@example.com', '{"name":"Fay"}');
 
 create or replace function pg_temp.as_user(u text) returns void language plpgsql as $$
 begin perform set_config('request.jwt.claim.sub', u, false); end $$;
@@ -75,6 +76,22 @@ select pg_temp.check((select created_by from public.records where id = 'n1') = '
 
 -- Sync reads changes since a time.
 select pg_temp.check((select count(*) from public.records where updated_at > now() - interval '1 minute') = 3, 'records changed since last sync are found');
+
+-- Incidents: family and managers have the same powers. Both see a carer's incident straight away; either can mark it handled.
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+insert into public.invites (team_id, email, name, role) values ('11111111-1111-1111-1111-111111111111', 'fay@example.com', 'Fay', 'family');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select pg_temp.check(public.accept_invites() = 1, 'family member accepts an invite');
+select pg_temp.check(public.my_role('11111111-1111-1111-1111-111111111111') = 'family', 'family member joined as family');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
+insert into public.records (team_id, id, kind, client, day, data) values ('11111111-1111-1111-1111-111111111111', 'i1', 'incident', 'sam', '2026-12-21', '{"kind":"Fall","status":"Open","by":"Priya"}');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
+select pg_temp.check((select count(*) from public.records where id = 'i1') = 1, 'manager sees the carer''s incident');
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000d');
+select pg_temp.check((select count(*) from public.records where id = 'i1') = 1, 'family sees the same incident');
+update public.records set data = data || '{"status":"Closed","closedBy":"Fay"}' where id = 'i1';
+select pg_temp.check((select data->>'status' from public.records where id = 'i1') = 'Closed', 'family can mark an incident handled');
+select pg_temp.check((select count(*) from public.record_history where id = 'i1') = 1, 'the open version of the incident is kept');
 
 reset role;
 \echo All database checks passed.
