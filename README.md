@@ -26,6 +26,9 @@ check (missing, blank, short or overlapping reports, with feedback for each work
 
 It works offline (service worker) and keeps everything on the phone (IndexedDB) for now.
 
+**Incidents** reach family and managers at the same moment: a red alert bar on every screen until they open it,
+plus a pop-up and a buzz when it arrives. If the carer has no signal, the app says it is not sent yet and sends it by itself later.
+
 ## Run it
 
 No build step and no dependencies.
@@ -34,6 +37,7 @@ No build step and no dependencies.
 npm start        # serves on http://localhost:8080
 npm test         # unit tests (Node 20+)
 npm run test:phone   # drives the app at 360 and 390 px; needs `npm i --no-save playwright` and `npx playwright install chromium`
+npm run test:incident   # three phones at once: a carer reports an incident, family and manager are alerted together
 ```
 
 Every push to `main` is tested and published to GitHub Pages (`.github/workflows/pages.yml`).
