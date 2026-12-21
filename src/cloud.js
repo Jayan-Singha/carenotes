@@ -41,6 +41,15 @@ export async function getApi() {
   const sb = lib.createClient(CLOUD.url, CLOUD.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
   const me = (u) => (u ? { id: u.id, email: u.email, name: u.user_metadata?.name || '' } : null);
   const redirect = location.href.split('#')[0].split('?')[0];
+  // The alert function (supabase/functions/alert). Errors carry its reason and HTTP status.
+  async function callAlert(body) {
+    const { data, error } = await sb.functions.invoke('alert', { body });
+    if (!error) return data;
+    let why = '';
+    const status = error.context?.status || 0;
+    try { why = (await error.context.json()).error || ''; } catch { /* no reason given */ }
+    throw Object.assign(new Error(why || error.message), { status });
+  }
 
   api = {
     async session() { const { data } = await sb.auth.getSession(); return me(data.session?.user); },
@@ -108,6 +117,16 @@ export async function getApi() {
       if (error && !/exists|duplicate/i.test(error.message)) fail(error);
     },
     async download(team, name) { const { data, error } = await sb.storage.from('media').download(`${team}/${name}`); fail(error); return data; },
+    /** Lock-screen alerts: the cloud's public key, this phone on or off, and sending alerts. */
+    async pushKey() { return (await callAlert({ op: 'key' })).publicKey; },
+    async savePush(row) {
+      const { error } = await sb.rpc('save_push', { p_endpoint: row.endpoint, p_p256dh: row.p256dh, p_auth: row.auth, p_app_url: row.app_url });
+      fail(error);
+    },
+    async dropPush(endpoint) { const { error } = await sb.from('push_subs').delete().eq('endpoint', endpoint); fail(error); },
+    /** Alert family and managers about an incident this person reported. Safe to call again. */
+    alert(team, id) { return callAlert({ op: 'incident', team, id }); },
+    testAlert() { return callAlert({ op: 'test' }); },
     /** Live changes from other phones. Returns a function that stops listening. */
     subscribe(team, onRow) {
       const ch = sb.channel(`records-${team}`)

@@ -28,6 +28,8 @@ It works offline (service worker) and keeps everything on the phone (IndexedDB) 
 
 **Incidents** reach family and managers at the same moment: a red alert bar on every screen until they open it,
 plus a pop-up and a buzz when it arrives. If the carer has no signal, the app says it is not sent yet and sends it by itself later.
+Family and managers can also turn on **lock-screen alerts** (Me → Alerts on this phone), so they hear about an incident
+even when CareNotes is closed. The lock screen only says "New incident": no names or details. See [docs/CLOUD_SETUP.md](docs/CLOUD_SETUP.md).
 
 ## Run it
 
@@ -37,7 +39,7 @@ No build step and no dependencies.
 npm start        # serves on http://localhost:8080
 npm test         # unit tests (Node 20+)
 npm run test:phone   # drives the app at 360 and 390 px; needs `npm i --no-save playwright` and `npx playwright install chromium`
-npm run test:incident   # three phones at once: a carer reports an incident, family and manager are alerted together
+npm run test:incident   # three phones at once: a carer reports an incident, family and manager are alerted together (in the app and on the lock screen)
 ```
 
 Every push to `main` is tested and published to GitHub Pages (`.github/workflows/pages.yml`).
@@ -54,6 +56,8 @@ src/app.js         all screens (carer and family), sample data, handover and wee
 src/recorder.js    WAV voice recorder and selfie video recorder
 src/db.js          on-device storage (IndexedDB)
 src/lib/           pure logic with unit tests: naming, WAV encoding, checklist, weekly check, CSV
+supabase/setup.sql tables and privacy rules for the cloud
+supabase/functions/alert/   sends lock-screen alerts (web push) to family and managers
 tests/             node:test unit tests
 ```
 

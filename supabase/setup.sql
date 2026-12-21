@@ -219,3 +219,65 @@ do $$ begin
       with check (bucket_id = 'media' and (storage.foldername(name))[1] in (select public.my_team_ids()));
   end if;
 end $$;
+
+-- ---------- lock-screen alerts (web push) ----------
+-- Family and managers can ask for an alert on their phone when a carer reports an incident,
+-- even when CareNotes is closed. The alert function (supabase/functions/alert) sends them.
+-- The lock screen only says "New incident": no names or details.
+
+-- Phones that asked for alerts. People see and remove only their own; save_push() adds one.
+create table if not exists public.push_subs (
+  endpoint text primary key check (endpoint like 'https://%' and char_length(endpoint) <= 1000),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  p256dh text not null check (char_length(p256dh) between 80 and 100),
+  auth text not null check (char_length(auth) between 16 and 32),
+  app_url text not null check (app_url ~ '^https?://' and char_length(app_url) <= 300),
+  created_at timestamptz not null default now()
+);
+create index if not exists push_subs_by_user on public.push_subs (user_id);
+
+-- The cloud's own key for signing alerts. The alert function makes it the first time it runs.
+-- No policies, so nobody can read it through the app; only the alert function (server key) can.
+create table if not exists public.push_keys (
+  id integer primary key default 1 check (id = 1),
+  public_key text not null,
+  private_jwk jsonb not null,
+  created_at timestamptz not null default now()
+);
+
+-- Incidents whose alert has gone out, so each alert goes out only once. Server only, like push_keys.
+create table if not exists public.alerts_sent (
+  team_id uuid not null references public.teams(id) on delete cascade,
+  record_id text not null,
+  phones integer not null default 0,
+  sent_at timestamptz not null default now(),
+  primary key (team_id, record_id)
+);
+
+-- "Alert me on this phone." If someone else used this phone before, it stops alerting them.
+create or replace function public.save_push(p_endpoint text, p_p256dh text, p_auth text, p_app_url text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Sign in first' using errcode = '42501'; end if;
+  delete from public.push_subs where endpoint = p_endpoint;
+  insert into public.push_subs (endpoint, user_id, p256dh, auth, app_url)
+  values (p_endpoint, auth.uid(), p_p256dh, p_auth, p_app_url);
+end $$;
+
+alter table public.push_subs enable row level security;
+alter table public.push_keys enable row level security;
+alter table public.alerts_sent enable row level security;
+drop policy if exists push_subs_mine on public.push_subs;
+create policy push_subs_mine on public.push_subs for select to authenticated using (user_id = auth.uid());
+drop policy if exists push_subs_remove on public.push_subs;
+create policy push_subs_remove on public.push_subs for delete to authenticated using (user_id = auth.uid());
+
+revoke all on public.push_subs, public.push_keys, public.alerts_sent from anon, authenticated;
+grant select, delete on public.push_subs to authenticated;
+revoke all on function public.save_push(text, text, text, text) from public, anon;
+grant execute on function public.save_push(text, text, text, text) to authenticated;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant select, insert, update, delete on public.push_subs, public.push_keys, public.alerts_sent to service_role;
+  end if;
+end $$;

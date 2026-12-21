@@ -2,6 +2,8 @@
 // a carer works two shifts and writes two shift notes, then reports an incident.
 // The family member's phone and the manager's phone must both show the incident alert, at about the same time.
 // An incident made with no signal must not claim to be sent, and must reach both phones once the signal is back.
+// With lock-screen alerts turned on, family and manager phones get an alert (with no health details) that
+// opens the incident, and nobody else does. This part uses full Chromium, which can show notifications.
 // Run: npm run test:incident   (needs the "playwright" package and its Chromium). All people and notes are made up.
 // Set SHOTS=<folder> to save a screenshot of each step.
 import http from 'node:http';
@@ -187,6 +189,124 @@ await c.page.waitForFunction(() => !document.querySelector('.body').textContent.
   .catch(() => problems.push('carer\'s incident still says "Not sent yet" after sending'));
 await family.shot('incident-alert-2'); await c.shot('incidents-sent');
 
+// 4. Lock-screen alerts. Family and manager turn them on in Me; a new incident then reaches their phones as an
+// alert even with CareNotes closed. Headless phones can't reach a real push service, so each phone gets a pretend
+// subscription, and the test hands the cloud's alert to the phone's service worker the way a push service would.
+const full = await chromium.launch({ channel: 'chromium' });
+const ORIGIN = new URL(BASE).origin;
+async function alertPhone(who, email, password, width) {
+  const ctx = await full.newContext({ viewport: { width, height: 760 }, isMobile: true, hasTouch: true });
+  await ctx.grantPermissions(['notifications'], { origin: ORIGIN });
+  await ctx.addInitScript({ path: fileURLToPath(new URL('./shared-cloud-client.js', import.meta.url)) });
+  await ctx.addInitScript(() => {
+    const KEY = 'pretend-push';
+    const make = (saved) => ({
+      endpoint: saved.endpoint,
+      options: { applicationServerKey: Uint8Array.from(saved.key).buffer },
+      toJSON: () => ({ endpoint: saved.endpoint, keys: { p256dh: `B${'x'.repeat(86)}`, auth: 'a'.repeat(22) } }),
+      unsubscribe: async () => { localStorage.removeItem(KEY); return true; },
+    });
+    PushManager.prototype.subscribe = async (o) => {
+      const saved = { endpoint: `https://push.example.test/${Math.random().toString(36).slice(2)}`, key: [...new Uint8Array(o.applicationServerKey)] };
+      localStorage.setItem(KEY, JSON.stringify(saved));
+      return make(saved);
+    };
+    PushManager.prototype.getSubscription = async () => { const s = localStorage.getItem(KEY); return s ? make(JSON.parse(s)) : null; };
+  });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => problems.push(`${who}: page error: ${e.message}`));
+  const p = { who, ctx, page, act: (a) => page.click(`[data-act="${a}"]`), toast: () => page.textContent('.toast'),
+    shot: async (name) => {
+      for (const b of await overflow(page)) problems.push(`${who} ${width}px ${name}: ${b}`);
+      if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: join(SHOTS, `${who}-${name}.png`) }); }
+    },
+    saved: () => page.waitForFunction(() => document.querySelector('.topstrip span')?.textContent.includes('saved'), null, { timeout: 8000 }) };
+  await signIn(p, email, password);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  return p;
+}
+/** Hands an alert to the phone's service worker, as a push service would, and returns the alerts showing. */
+async function deliver(p, message) {
+  const cdp = await p.ctx.newCDPSession(p.page);
+  const reg = new Promise((resolve) => cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => { const r = e.registrations.find((x) => x.scopeURL === BASE && !x.isDeleted); if (r) resolve(r.registrationId); }));
+  await cdp.send('ServiceWorker.enable');
+  await cdp.send('ServiceWorker.deliverPushMessage', { origin: ORIGIN, registrationId: await reg, data: JSON.stringify(message) });
+  await p.page.waitForTimeout(500);
+  return p.page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => ({ title: n.title, body: n.body, tag: n.tag, url: n.data?.url })));
+}
+const fay2 = await alertPhone('family-alerts', 'fay@example.com', 'sample-pass-f', 390);
+const mia2 = await alertPhone('manager-alerts', 'mia@example.com', 'sample-pass-m', 360);
+for (const p of [fay2, mia2]) {
+  await p.page.click('[data-tab=f-updates]');
+  expect(await p.page.$('.body [data-act=pushon]'), `${p.who}: Updates does not offer to turn on alerts`);
+  await p.shot('alerts-offer');
+  await p.page.click('[data-tab=me]');
+  await p.page.click('.body [data-act=pushon]');
+  await p.page.waitForSelector('.body [data-act=pushtest]', { timeout: 8000 }).catch(() => problems.push(`${p.who}: alerts did not turn on`));
+  await p.shot('alerts-on');
+}
+const subOf = (p) => p.page.evaluate(() => JSON.parse(localStorage.getItem('pretend-push') || 'null')?.endpoint);
+const [fayEnd, miaEnd] = [await subOf(fay2), await subOf(mia2)];
+expect(fayEnd && miaEnd && cloud.state.subs.some((x) => x.endpoint === fayEnd && x.user_id === 'u-fay') && cloud.state.subs.some((x) => x.endpoint === miaEnd && x.user_id === 'u-mia'),
+  'the cloud did not keep the family and manager phones for alerts');
+
+// The test alert reaches only the phone that asked for it.
+await fay2.act('pushtest');
+await fay2.page.waitForFunction(() => document.querySelector('.toast')?.textContent.includes('Test alert sent'), null, { timeout: 8000 })
+  .catch(async () => problems.push(`family test alert: "${await fay2.toast()}"`));
+const tests = cloud.state.deliveries.filter((d) => d.message.notification.tag === 'carenotes-test');
+expect(tests.length === 1 && tests[0].endpoint === fayEnd, 'the test alert did not go to just the family phone');
+
+// A new incident: one alert each for family and manager, none for the carer, and no health details on the lock screen.
+const what = 'Alex was given the evening tablet 30 minutes late.';
+await reportIncident(c, { kind: 'Medication error', where: 'Home', what, hurt: 'No', did: ['Called family'] });
+const incId = await new Promise((resolve) => {
+  const t0 = Date.now();
+  const look = () => {
+    const r = cloud.state.records.find((x) => x.kind === 'incident' && x.data?.what === what);
+    if (r && cloud.state.deliveries.some((d) => d.message.notification.tag === `inc-${r.id}`)) resolve(r.id);
+    else if (Date.now() - t0 > 15000) resolve(r?.id || null);
+    else setTimeout(look, 100);
+  };
+  look();
+});
+const alerts = cloud.state.deliveries.filter((d) => d.message.notification.tag === `inc-${incId}`);
+expect(incId, 'the new incident did not reach the cloud');
+expect(alerts.length === 2, `expected 2 lock-screen alerts (family and manager), got ${alerts.length}`);
+expect(alerts.some((d) => d.endpoint === fayEnd) && alerts.some((d) => d.endpoint === miaEnd), 'lock-screen alert missed the family or manager phone');
+expect(!alerts.some((d) => d.user_id === 'u-cal'), 'the carer got a lock-screen alert for their own incident');
+for (const d of alerts) {
+  const text = JSON.stringify(d.message);
+  expect(!/Alex|Medication|tablet|Cal\b/.test(text), `lock-screen alert shows health details or names: ${text}`);
+}
+for (const [p, end] of [[fay2, fayEnd], [mia2, miaEnd]]) {
+  const msg = alerts.find((d) => d.endpoint === end)?.message;
+  if (!msg) continue;
+  const shown = (await deliver(p, msg)).find((n) => n.tag === `inc-${incId}`);
+  expect(shown?.title === 'New incident', `${p.who}: phone did not show the "New incident" alert (${JSON.stringify(shown)})`);
+  expect(shown?.url?.startsWith(BASE) && shown.url.endsWith(`#inc=${encodeURIComponent(incId)}`), `${p.who}: alert does not link to the incident (${shown?.url})`);
+  // Tapping the alert opens CareNotes at the incident: from closed (family) or while it is open (manager).
+  if (shown?.url) {
+    if (p === fay2) await p.page.goto(`${BASE}icons/icon.svg`); // CareNotes closed
+    await p.page.goto(shown.url);
+    await p.page.waitForFunction((t) => document.querySelector('[data-act=closeinc]') && document.querySelector('.body').textContent.includes(t), what, { timeout: 10000 })
+      .catch(() => problems.push(`${p.who}: tapping the alert did not open the incident`));
+    await p.shot('alert-opened');
+  }
+}
+// The alert goes out once, however often the carer's phone syncs.
+await c.page.waitForTimeout(3000); // the carer's phone syncs again in this time
+expect(cloud.state.deliveries.filter((d) => d.message.notification.tag === `inc-${incId}`).length === 2, 'the incident alert was sent more than once');
+
+// Turning alerts off removes the phone from the cloud.
+await mia2.page.click('[data-act=back]');
+await mia2.page.click('[data-tab=me]');
+await mia2.act('pushoff');
+await mia2.page.waitForSelector('.body [data-act=pushon]', { timeout: 8000 }).catch(() => problems.push('manager could not turn alerts off'));
+expect(!cloud.state.subs.some((x) => x.endpoint === miaEnd), 'the manager phone was still kept for alerts after turning them off');
+console.log(`Lock-screen alerts: ${alerts.length} sent (family and manager), none to the carer, no health details.`);
+await full.close();
+
 await browser.close();
 server.close();
 
@@ -194,4 +314,4 @@ if (problems.length) {
   console.error(`Incident alert check failed:\n- ${problems.join('\n- ')}`);
   process.exit(1);
 }
-console.log('Incident alert check passed: family and manager were alerted together, and offline incidents send later.');
+console.log('Incident alert check passed: family and manager were alerted together (in the app and on the lock screen), and offline incidents send later.');
