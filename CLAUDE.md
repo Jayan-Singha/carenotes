@@ -18,5 +18,5 @@ Installable web app (PWA), vanilla JS ES modules, **no build step**, Supabase (S
 ## Agent team (swarm)
 `.claude/settings.json` turns on Claude Code agent teams. Reusable roles live in `.claude/agents/`:
 `ui-builder`, `cloud-builder`, `tester`, `care-reviewer`. Each builder owns its own files so teammates never edit the same file.
-A task can't be marked done until `npm test` passes and the fake-data check is clean (`.claude/hooks/`).
+A task can't be marked done until `npm test` passes and the fake-data check is clean (`.claude/hooks/task-done-check.mjs`).
 How to use it: `docs/AGENT-TEAM.md`.
