@@ -28,6 +28,7 @@ export function friendly(err) {
   if (/already registered|already been registered/i.test(m)) return 'That email already has an account. Sign in instead.';
   if (/password should be at least|weak password/i.test(m)) return 'Use a longer password (at least 8 characters).';
   if (/rate limit|too many/i.test(m)) return 'Too many tries. Wait a minute and try again.';
+  if (/invites_waiting_email/.test(m)) return 'That email already has an invite waiting. Tap Send next to it to send it again.';
   if (/failed to fetch|network|load the cloud/i.test(m)) return 'No connection. Your work is saved on this phone and will send later.';
   return m || 'Something went wrong. Try again.';
 }
@@ -64,9 +65,10 @@ export async function getApi() {
     async setPassword(password) { const { error } = await sb.auth.updateUser({ password }); fail(error); },
     async signOut() { await sb.auth.signOut(); },
 
-    /** Join any teams that invited this email, then list my teams with my role in each. */
+    /** Join the team that invited this email, with the invite's code. Returns how many invites it used (0: no match). */
+    async join(code) { const { data, error } = await sb.rpc('accept_invites', { p_code: code }); fail(error); return data || 0; },
+    /** My teams, with my role in each. */
     async teams() {
-      await sb.rpc('accept_invites');
       const { data: { user } } = await sb.auth.getUser();
       const { data, error } = await sb.from('members').select('team_id, name, role, teams(name)').eq('user_id', user.id);
       fail(error);
@@ -76,12 +78,17 @@ export async function getApi() {
     async people(team) {
       const [m, i] = await Promise.all([
         sb.from('members').select('user_id, name, role').eq('team_id', team).order('name'),
-        sb.from('invites').select('id, email, name, role, used_at').eq('team_id', team).is('used_at', null).order('created_at'),
+        sb.from('invites').select('id, email, name, role, code, used_at').eq('team_id', team).is('used_at', null).order('created_at'),
       ]);
       fail(m.error);
       return { members: m.data, invites: i.data || [] };
     },
-    async invite(team, { email, name, role }) { const { error } = await sb.from('invites').insert({ team_id: team, email: email.toLowerCase(), name, role }); fail(error); },
+    /** Adds an invite and returns its code, which goes in the invite message. */
+    async invite(team, { email, name, role }) {
+      const { data, error } = await sb.from('invites').insert({ team_id: team, email: email.toLowerCase(), name, role }).select('code').single();
+      fail(error);
+      return data.code;
+    },
     async removeMember(team, user) { const { error } = await sb.from('members').delete().eq('team_id', team).eq('user_id', user); fail(error); },
     async cancelInvite(id) { const { error } = await sb.from('invites').delete().eq('id', id); fail(error); },
 

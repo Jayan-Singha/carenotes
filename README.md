@@ -55,7 +55,7 @@ index.html, manifest.webmanifest, sw.js   app shell, install info, offline cache
 src/app.js         all screens (carer and family), sample data, handover and weekly check
 src/recorder.js    WAV voice recorder and selfie video recorder
 src/db.js          on-device storage (IndexedDB)
-src/lib/           pure logic with unit tests: naming, WAV encoding, checklist, weekly check, CSV
+src/lib/           pure logic with unit tests: naming, WAV encoding, checklist, weekly check, CSV, alerts, invite codes
 supabase/setup.sql tables and privacy rules for the cloud
 supabase/functions/alert/   sends lock-screen alerts (web push) to family and managers
 tests/             node:test unit tests

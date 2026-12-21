@@ -9,7 +9,7 @@
     if (j.error) throw Object.assign(new Error(j.error), { status: j.status || 0 });
     return j.value;
   };
-  const names = ['session', 'signUp', 'signIn', 'resetPassword', 'setPassword', 'signOut', 'teams', 'createTeam', 'people', 'invite', 'removeMember', 'cancelInvite', 'pull', 'push', 'download', 'savePush', 'dropPush', 'alert', 'testAlert'];
+  const names = ['session', 'signUp', 'signIn', 'resetPassword', 'setPassword', 'signOut', 'join', 'teams', 'createTeam', 'people', 'invite', 'removeMember', 'cancelInvite', 'pull', 'push', 'download', 'savePush', 'dropPush', 'alert', 'testAlert'];
   const api = Object.fromEntries(names.map((n) => [n, (...a) => call(n, ...a)]));
   api.onAuth = () => {};
   api.upload = (team, name) => call('upload', team, name);

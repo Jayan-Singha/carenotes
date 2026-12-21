@@ -5,7 +5,7 @@
 -- Who can see what:
 --   * Everything belongs to a team (for example "CCDAS").
 --   * Only people who are members of a team can read or write its records.
---   * People join a team only by invite (named people only). The person who creates a team is its manager.
+--   * People join a team only by invite (named people only), with the invite's code. The person who creates a team is its manager.
 --   * Managers and family have the same powers (Jayan, 1 Dec 2026): invite people, edit the care plan, close incidents.
 --   * Carers add records and edit their own. Nobody can hard-delete a record (NDIS keeps notes for 7 years);
 --     "deleted" is a flag, and every change keeps the old version in record_history.
@@ -37,9 +37,20 @@ create table if not exists public.invites (
   role text not null check (role in ('manager', 'family', 'carer')),
   created_by uuid not null default auth.uid() references auth.users(id),
   created_at timestamptz not null default now(),
-  used_at timestamptz,
-  unique (team_id, email)
+  used_at timestamptz
 );
+-- One waiting invite per email in a team. Someone who was removed can be invited again.
+alter table public.invites drop constraint if exists invites_team_id_email_key;
+create unique index if not exists invites_waiting_email on public.invites (team_id, email) where used_at is null;
+
+-- Each invite has a code that the inviter sends with the app link. An invite only works with its code, so
+-- someone who only knows an invited email address can't sign up with it and join (emails aren't confirmed yet).
+create or replace function public.new_invite_code() returns text
+language sql volatile set search_path = '' as $$
+  select string_agg(substr('ABCDEFGHJKMNPQRSTUVWXYZ23456789', 1 + get_byte(b, i) % 31, 1), '' order by i)
+  from (select uuid_send(gen_random_uuid()) as b) r, unnest(array[0, 1, 2, 3, 4, 5, 10, 11]) as i
+$$;
+alter table public.invites add column if not exists code text not null default public.new_invite_code();
 
 -- One row per note, quick log, incident, care plan entry or shift report. The app's own fields live in data.
 create table if not exists public.records (
@@ -104,16 +115,19 @@ end $$;
 drop trigger if exists teams_creator on public.teams;
 create trigger teams_creator after insert on public.teams for each row execute function public.add_creator_as_manager();
 
--- After signing in, the app calls this to join every team that invited this email address.
-create or replace function public.accept_invites() returns integer
+-- After signing in, the app calls this with the invite code to join the team that invited this email address.
+-- Both must match. The code can be typed with or without spaces and dashes, in any case.
+drop function if exists public.accept_invites();
+create or replace function public.accept_invites(p_code text default null) returns integer
 language plpgsql security definer set search_path = public as $$
 declare
   my_email text := lower((select email from auth.users where id = auth.uid()));
+  want text := upper(regexp_replace(left(coalesce(p_code, ''), 64), '[^A-Za-z0-9]', '', 'g'));
   n integer := 0;
   inv record;
 begin
-  if auth.uid() is null or my_email is null then return 0; end if;
-  for inv in select * from public.invites where email = my_email and used_at is null loop
+  if auth.uid() is null or my_email is null or want = '' then return 0; end if;
+  for inv in select * from public.invites where email = my_email and used_at is null and code = want loop
     insert into public.members (team_id, user_id, name, role)
     values (inv.team_id, auth.uid(), inv.name, inv.role)
     on conflict (team_id, user_id) do nothing;
@@ -192,7 +206,8 @@ grant select, update, delete on public.members to authenticated;
 grant select, insert, delete on public.invites to authenticated;
 grant select, insert, update on public.records to authenticated;
 grant select on public.record_history to authenticated;
-grant execute on function public.accept_invites() to authenticated;
+revoke all on function public.accept_invites(text) from public, anon;
+grant execute on function public.accept_invites(text) to authenticated;
 revoke all on all tables in schema public from anon;
 
 -- ---------- live updates (incidents show on every phone at once) ----------

@@ -4,6 +4,7 @@
 // Nothing here talks to the real Supabase. Everything in it is made up.
 // Lock-screen alerts use the real alert function's rules (supabase/functions/alert/logic.js); instead of
 // going through a push service, each alert is kept in `deliveries` for the test to hand to the phone.
+import { randomBytes } from 'node:crypto';
 import { alertMessage, alertRecipients, refuseAlert } from '../../supabase/functions/alert/logic.js';
 
 // A made-up public key in the right shape (65 bytes, starting 0x04). It signs nothing.
@@ -38,12 +39,18 @@ export function createSharedCloud() {
     resetPassword() {},
     setPassword(phone, password) { meOf(phone).password = password; },
     signOut(phone) { delete s.sessions[phone]; },
+    // Like accept_invites in supabase/setup.sql: the invite's email and its code must both match.
+    join(phone, code) {
+      const u = meOf(phone); let n = 0;
+      const want = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      for (const i of s.invites.filter((x) => want && x.email === u.email && !x.used_at && x.code === want)) {
+        if (!member(u, i.team_id)) s.members.push({ team_id: i.team_id, user_id: u.id, name: i.name, role: i.role });
+        i.used_at = now(); n++;
+      }
+      return n;
+    },
     teams(phone) {
       const u = meOf(phone);
-      for (const i of s.invites.filter((x) => x.email === u.email && !x.used_at)) {
-        if (!member(u, i.team_id)) s.members.push({ team_id: i.team_id, user_id: u.id, name: i.name, role: i.role });
-        i.used_at = now();
-      }
       return s.members.filter((m) => m.user_id === u.id)
         .map((m) => ({ id: m.team_id, team: s.teams.find((t) => t.id === m.team_id).name, name: m.name, role: m.role }));
     },
@@ -55,7 +62,11 @@ export function createSharedCloud() {
       mustBeMember(meOf(phone), team);
       return { members: s.members.filter((m) => m.team_id === team), invites: s.invites.filter((i) => i.team_id === team && !i.used_at) };
     },
-    invite(phone, team, { email, name, role }) { mustBeMember(meOf(phone), team); s.invites.push({ id: `i${s.invites.length + 1}`, team_id: team, email, name, role }); },
+    invite(phone, team, { email, name, role }) {
+      mustBeMember(meOf(phone), team);
+      const code = Array.from(randomBytes(8), (b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join('');
+      s.invites.push({ id: `i${s.invites.length + 1}`, team_id: team, email, name, role, code }); return code;
+    },
     removeMember(phone, team, user) { s.members = s.members.filter((m) => !(m.team_id === team && m.user_id === user)); },
     cancelInvite(phone, id) { s.invites = s.invites.filter((i) => i.id !== id); },
     pull(phone, team, since) {

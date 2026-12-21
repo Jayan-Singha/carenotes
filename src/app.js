@@ -12,6 +12,7 @@ import { createSyncer, loadCloudState, saveCloudState } from './syncer.js';
 import { METRICS, weeklySeries, compareHalves, trendSentence } from './lib/trends.js';
 import { incidentsToAlert, rollShifts } from './lib/alerts.js';
 import { pushSupport, b64urlToBytes, subRow, sameKey, incFromLink, alertsDue } from './lib/push.js';
+import { cleanCode, showCode, codeFromLink, inviteMessage } from './lib/invite.js';
 {
 const IC={
 back:'<path d="m15 18-6-6 6-6"/>',
@@ -401,26 +402,30 @@ signin:()=>({t:'Sign in',sub:'CareNotes cloud',body:`${authErr()}
  <button class="tl" data-act="forgot">Forgot password?</button>
  <p class="hint">New here? <button class="tl" data-act="auth" data-id="signup">Create an account</button></p>`,foot:`<button class="btn" data-act="signin" ${st.busy?'disabled':''}>${st.busy?'Signing in…':'Sign in'}</button>`}),
 signup:()=>({t:'Create account',sub:'Use the email your manager invited',body:`${authErr()}
+ ${joinCode()?`<div class="card soft"><p style="margin:0">Invite code <b class="mono">${esc(showCode(joinCode()))}</b> is saved. Create your account with the email your invite was for, and you'll join straight away.</p></div>`:''}
  <div class="lbl">Your first name</div><input type="text" data-f="name" value="${esc(st.draft.name||'')}" autocomplete="given-name">
  <div class="lbl">Email</div><input type="email" data-f="email" value="${esc(st.draft.email||'')}" autocomplete="email" inputmode="email">
  <div class="lbl">Password (at least 8 characters)</div><input type="password" data-f="pw" autocomplete="new-password">
- <p class="hint">Only people your team invites can see its notes. Starting a new team? Create an account first.</p>`,foot:`<button class="btn" data-act="signup" ${st.busy?'disabled':''}>${st.busy?'Creating…':'Create account'}</button>`}),
+ <p class="hint">Only people your team invites can see its notes. Starting a new team? Create an account first.</p>
+ <p class="hint">Already have an account? <button class="tl" data-act="auth" data-id="signin">Sign in</button></p>`,foot:`<button class="btn" data-act="signup" ${st.busy?'disabled':''}>${st.busy?'Creating…':'Create account'}</button>`}),
 checkemail:()=>({t:'Check your email',sub:esc(st.draft.email||''),body:`<div class="card"><h3>One more step</h3><p style="margin:0">We sent a link to <b>${esc(st.draft.email||'your email')}</b>. Open it on this phone, then come back and sign in.</p></div><p class="hint">Can't see it? Check junk mail.</p>`,foot:`<button class="btn" data-act="auth" data-id="signin">I've opened the link</button>`}),
 team:()=>({t:'Join a team',sub:CS.user?.email||'',body:`${authErr()}
- <div class="card"><h3>Waiting for an invite?</h3><p style="margin:0 0 10px">Ask your manager to invite <b>${esc(CS.user?.email||'your email')}</b>, then tap Check again.</p><button class="btn alt" data-act="teamcheck">${ic('check')} Check again</button></div>
+ <div class="card"><h3>Have an invite?</h3><p class="meta" style="margin:0 0 6px">Your manager sends you a link and an invite code for <b>${esc(CS.user?.email||'your email')}</b>.</p>
+ <div class="lbl">Invite code</div><input type="text" data-f="jcode" value="${esc(st.draft.jcode??showCode(joinCode()))}" placeholder="8 letters and numbers" autocapitalize="characters" autocomplete="off" spellcheck="false">
+ <button class="btn" style="margin-top:12px" data-act="teamjoin" ${st.busy?'disabled':''}>${ic('check')} Join team</button></div>
  <div class="card"><h3>Starting a new team?</h3><p class="meta" style="margin:0 0 6px">You'll be its manager, and can invite carers and family.</p>
  <div class="lbl">Team name</div><input type="text" data-f="teamname" value="${esc(st.draft.teamname||'')}" placeholder="e.g. CCDAS">
  <button class="btn" style="margin-top:12px" data-act="teamnew" ${st.busy?'disabled':''}>${ic('plus')} Create team</button></div>
  <button class="tl" data-act="signout">Sign out</button>`}),
 people:()=>{const p=st.people;return{t:'People and invites',sub:CS.team?.team||'',body:`${authErr()}
  ${p?`<div class="sec"><h3>In the team</h3></div>${p.members.map(m=>`<div class="row"><span class="av">${esc((m.name||'?').slice(0,2).toUpperCase())}</span><span class="grow"><b>${esc(m.name)}</b><i>${esc(ROLE[m.role]||m.role)}</i></span>${m.user_id!==CS.user?.id?`<button class="tl red" data-act="unmember" data-id="${esc(m.user_id)}">${st.unm===m.user_id?'Tap again':'Remove'}</button>`:''}</div>`).join('')}
- ${p.invites.length?`<div class="sec"><h3>Invited, not joined yet</h3></div>${p.invites.map(i=>`<div class="row"><span class="grow"><b>${esc(i.name)}</b><i>${esc(i.email)} · ${esc(ROLE[i.role]||i.role)}</i></span><button class="tl" data-act="uninvite" data-id="${esc(i.id)}">Cancel</button></div>`).join('')}`:''}`:'<p class="hint">Loading…</p>'}
+ ${p.invites.length?`<div class="sec"><h3>Invited, not joined yet</h3></div>${p.invites.map(i=>`<div class="row"><span class="grow"><b>${esc(i.name)}</b><i>${esc(i.email)} · ${esc(ROLE[i.role]||i.role)}</i>${i.code?`<i>Code <span class="mono">${esc(showCode(i.code))}</span></i>`:''}</span>${i.code?`<button class="tl" data-act="reinvite" data-id="${esc(i.id)}">Send</button>`:''}<button class="tl" data-act="uninvite" data-id="${esc(i.id)}">Cancel</button></div>`).join('')}`:''}`:'<p class="hint">Loading…</p>'}
  <div class="card"><h3>Invite someone</h3>
  <div class="lbl">First name</div><input type="text" data-f="iname" value="${esc(st.draft.iname||'')}">
  <div class="lbl">Email</div><input type="email" data-f="iemail" value="${esc(st.draft.iemail||'')}" inputmode="email">
  <div class="lbl">Role</div>${chips('irole',['Carer','Family','Manager'])}
  <button class="btn" style="margin-top:12px" data-act="invite" ${st.busy?'disabled':''}>${ic('plus')} Add invite</button>
- <p class="hint" style="margin-top:8px">Then send them the app link. They create an account with that email and join straight away.</p></div>
+ <p class="hint" style="margin-top:8px">Then send them the invite message. Its link and code only work with that email.</p></div>
  ${st.inviteNote?`<div class="card soft"><p style="margin:0">${st.inviteNote}</p><button class="btn sm" style="margin-top:10px" data-act="shareinv">${ic('check')} Copy or share invite message</button></div>`:''}`}},
 newpw:()=>({t:'Change password',body:`${authErr()}<div class="lbl">New password (at least 8 characters)</div><input type="password" data-f="pw" autocomplete="new-password">`,foot:`<button class="btn" data-act="setpw">${ic('check')} Save password</button>`}),
 me:()=>{const fam=st.role==='family';st.draft.melang??=D.me.lang;return{t:'Me',sub:`${D.me.name||'You'} · ${ROLE[CS.team?.role]||(fam?'Family':'Carer')}${CS.team?' · '+CS.team.team:''}`,body:`
@@ -438,7 +443,7 @@ me:()=>{const fam=st.role==='family';st.draft.melang??=D.me.lang;return{t:'Me',s
  ${isAdmin()?`<button class="row" data-act="people">${ic('users')}<span class="grow"><b>People and invites</b><i>Invite carers and family</i></span>${ic('next')}</button>`:''}`:''}
  ${installCard()}
  ${sampleCard()}<p class="small mute">${CS.team?`Saved on this phone and in ${esc(CS.team.team)}'s cloud.`:'Everything is saved on this phone only.'}</p>
- <p class="small mute" style="text-align:center">CareNotes by CCDAS · version 0.8.0</p>`}},
+ <p class="small mute" style="text-align:center">CareNotes by CCDAS · version 0.8.1</p>`}},
 'f-incidents':()=>({t:'All incidents',sub:CC().name,body:D.incidents.filter(i=>i.client===st.client).map(incCard).join('')||'<p class="empty">No incidents.</p>'})
 };
 function planAlerts(cid){return D.plan.filter(p=>(!cid||p.client===cid)&&p.at&&p.by!==D.me.name&&p.at>(D.since0||0)&&p.at>(D.planSeen[p.client]||0))}
@@ -520,7 +525,7 @@ function render(){
  if(!st.role){app.innerHTML=`<div class="welcome"><div class="mark">C</div><h1>CareNotes</h1><p class="mute" style="margin:0">Shift notes, care plans and updates for the whole care team</p>
  <div class="feats"><span>Quick logs</span><span>Seizure timer</span><span>Voice reports</span><span>Family updates</span></div>
  ${cloudOn()?`<button class="btn" data-act="auth" data-id="signin">${ic('user')} Sign in</button><button class="btn alt" data-act="auth" data-id="signup">${ic('plus')} Create account</button>
- <p class="small mute">Family or manager? Create an account, then start your team. Carer? Create an account with the email you were invited with.</p>`:`<p class="warn">The cloud isn't set up for this copy of the app.</p>`}
+ <p class="small mute">Family or manager? Create an account, then start your team. Invited? Open the link in your invite message first.</p>`:`<p class="warn">The cloud isn't set up for this copy of the app.</p>`}
  ${standalone()?'':`<button class="tl" data-act="${installEvt?'install':'howinstall'}">${ic('down')} ${installEvt?'Install the app':'How to put it on your home screen'}</button>`}</div>`;persist();strip();return}
  if(!C(st.client))st.client=D.clients[0]?.id||'';newDay();st.pendInc=new Set(SY?SY.unsent('incident'):[]);
  const [k0,arg]=cur().split(':');const k=!D.clients.length&&!NOCLIENT.has(k0)?'empty':k0;const s=S[k](arg);const isTab=st.stack.length===1;const ab=alertBar();
@@ -556,13 +561,14 @@ signup:async()=>{saveFields();const{name='',email='',pw=''}=st.draft;if(!name.tr
  await busy(async()=>{const api=await getApi();const r=await api.signUp({name:name.trim(),email:email.trim(),password:pw});st.draft={email:email.trim()};if(r.needsConfirm)openAuth('checkemail');else await afterSignIn(r.user)})},
 forgot:async()=>{saveFields();const email=(st.draft.email||'').trim();if(!email.includes('@')){authFail('Type your email first, then tap Forgot password.');return}
  await busy(async()=>{const api=await getApi();await api.resetPassword(email);toast('Reset link sent. Check your email.')})},
-teamcheck:()=>busy(async()=>{await afterSignIn(CS.user);if(!CS.team)authFail('No invite yet for '+CS.user.email+'.')}),
+teamjoin:async()=>{saveFields();const c=cleanCode(st.draft.jcode);if(!c){authFail('Type the invite code from your invite message.');return}setJoin(c);await busy(()=>afterSignIn(CS.user))},
 teamnew:async()=>{saveFields();const n=(st.draft.teamname||'').trim();if(!n){authFail('Give the team a name.');return}
  await busy(async()=>{const api=await getApi();await api.createTeam(n);st.draft={};await afterSignIn(CS.user)})},
 people:()=>{go('people');loadPeople()},
 invite:async()=>{saveFields();const d=st.draft,name=(d.iname||'').trim(),email=(d.iemail||'').trim().toLowerCase(),role={Carer:'carer',Family:'family',Manager:'manager'}[d.irole];
  if(!name||!email.includes('@')||!role){authFail('Add a name, an email and a role.');return}
- await busy(async()=>{const api=await getApi();await api.invite(CS.team.id,{email,name,role});st.inviteMsg=`Hi ${name}, you're invited to ${CS.team?.team||'our team'} on CareNotes. Open ${location.href.split('#')[0].split('?')[0]} and create an account with ${email}.`;st.inviteNote=`Invite added for <b>${esc(name)}</b>. Send them this link and ask them to create an account with <b>${esc(email)}</b>:<br><span class="mono">${esc(location.href.split('#')[0].split('?')[0])}</span>`;d.iname=d.iemail='';d.irole=undefined;await loadPeople()})},
+ await busy(async()=>{const api=await getApi();const code=await api.invite(CS.team.id,{email,name,role});st.inviteMsg=inviteMessage({name,team:CS.team?.team||'our team',email,link:appUrl(),code});st.inviteNote=`Invite added for <b>${esc(name)}</b>. Send them this link. They create an account with <b>${esc(email)}</b> and join straight away:<br><span class="mono">${esc(appUrl()+'#join='+cleanCode(code))}</span><br>Invite code: <b class="mono">${esc(showCode(code))}</b>`;d.iname=d.iemail='';d.irole=undefined;await loadPeople()})},
+reinvite:id=>{const i=st.people?.invites.find(x=>x.id===id);if(!i)return;st.inviteMsg=inviteMessage({name:i.name,team:CS.team?.team||'our team',email:i.email,link:appUrl(),code:i.code});A.shareinv()},
 unmember:id=>{if(st.unm!==id){st.unm=id;render();return}st.unm=null;busy(async()=>{const api=await getApi();await api.removeMember(CS.team.id,id);await loadPeople()})},
 shareinv:async()=>{const t=st.inviteMsg||'';try{if(navigator.share){await navigator.share({text:t});return}await navigator.clipboard.writeText(t);toast('Invite message copied')}catch(e){if(e?.name!=='AbortError')toast('Could not copy. Press and hold the link to copy it.')}},
 uninvite:id=>busy(async()=>{const api=await getApi();await api.cancelInvite(id);await loadPeople()}),
@@ -703,12 +709,17 @@ const canEdit=()=>st.role==='family';
 const isAdmin=()=>['manager','family'].includes(CS.team?.role);
 const authErr=()=>st.authErr?`<p class="hint warnline" role="alert">${esc(st.authErr)}</p>`:'';
 function authFail(m){st.authErr=m;render()}
+// The invite code from an invite link (...#join=CODE), kept on this phone until it has been used.
+const JOINKEY='carenotes-join';
+function joinCode(){try{return cleanCode(localStorage.getItem(JOINKEY))}catch{return''}}
+function setJoin(c){try{if(c)localStorage.setItem(JOINKEY,c);else localStorage.removeItem(JOINKEY)}catch{}}
 function openAuth(id){st.authErr='';if(st.role){st.stack=[st.stack[0]||st.tab,id];render()}else{st.auth=id;render()}}
 async function busy(fn){st.busy=true;st.authErr='';render();try{await fn()}catch(e){st.authErr=friendly(e)}finally{st.busy=false;render()}}
 async function loadPeople(){try{const api=await getApi();st.people=await api.people(CS.team.id)}catch(e){st.authErr=friendly(e)}render()}
-async function afterSignIn(user){if(!user)return;CS.user=user;const api=await getApi();const teams=await api.teams();
+async function afterSignIn(user){if(!user)return;CS.user=user;const api=await getApi();const code=joinCode();const used=code?await api.join(code):0;const teams=await api.teams();
  const t=teams.find(x=>x.id===CS.team?.id)||teams[0];
- if(!t){CS.team=null;saveCloudState(CS);openAuth('team');return}
+ if(!t){CS.team=null;saveCloudState(CS);openAuth('team');if(code)authFail(`That invite code doesn't match ${user.email}. Check the code, and that you made your account with the email your invite was for.`);return}
+ if(code||used)setJoin('');
  if(CS.team?.id!==t.id||CS.userId!==user.id){CS.userId=user.id;D.since0=Date.now();CS.loaded=false;CS.since=null;CS.sent={};CS.media={}}
  CS.team=t;saveCloudState(CS);startSync();
  st.auth=null;D.me.name=t.name;setRole(t.role==='carer'?'carer':'family');toast(`Signed in to ${t.team}`)}
@@ -747,9 +758,13 @@ try{const u=JSON.parse(localStorage.getItem(UIKEY)||'null');if(u){st.fs=u.fs||17
 if(!st.role)render();
 const RECOVERY=/type=recovery/.test(location.hash);
 st.openWanted=incFromLink(location.hash);if(st.openWanted)history.replaceState(null,'',location.pathname+location.search);
+// An invite link: keep its code for after sign-up. Someone not signed in goes straight to Create account.
+function joinLink(hash){const c=codeFromLink(hash);if(!c)return false;setJoin(c);st.draft.jcode=showCode(c);history.replaceState(null,'',location.pathname+location.search);
+ if(cloudOn()&&!CS.user&&!st.role){st.auth='signup';render()}else if(st.auth==='team'||st.auth==='signup')render();return true}
+joinLink(location.hash);
 navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='open'){st.openWanted=incFromLink(e.data.url);openWanted()}});
-addEventListener('hashchange',()=>{const id=incFromLink(location.hash);if(!id)return;st.openWanted=id;history.replaceState(null,'',location.pathname+location.search);openWanted()});
-if(cloudOn())(async()=>{try{const api=await getApi();const u=await api.session();if(u&&RECOVERY){CS.user=u;go('newpw');return}if(!u){if(CS.user){CS.user=null;CS.team=null;saveCloudState(CS)}return}CS.user=u;if(CS.team){D.me.name=CS.team.name||D.me.name;startSync();setRole(CS.team.role==='carer'?'carer':'family');api.teams().then(ts=>{const t=ts.find(x=>x.id===CS.team.id);if(t){CS.team=t;saveCloudState(CS);strip()}}).catch(()=>{})}else await afterSignIn(u)}catch{}})();
+addEventListener('hashchange',()=>{if(joinLink(location.hash))return;const id=incFromLink(location.hash);if(!id)return;st.openWanted=id;history.replaceState(null,'',location.pathname+location.search);openWanted()});
+if(cloudOn())(async()=>{try{const api=await getApi();const u=await api.session();if(u&&RECOVERY){CS.user=u;go('newpw');return}if(!u){if(CS.user){CS.user=null;CS.team=null;saveCloudState(CS)}return}CS.user=u;if(CS.team&&!joinCode()){D.me.name=CS.team.name||D.me.name;startSync();setRole(CS.team.role==='carer'?'carer':'family');api.teams().then(ts=>{const t=ts.find(x=>x.id===CS.team.id);if(t){CS.team=t;saveCloudState(CS);strip()}}).catch(()=>{})}else await afterSignIn(u)}catch{}})();
 askPersistentStorage();
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||!st.role)return;if(newDay())refresh();checkPush(false)});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});

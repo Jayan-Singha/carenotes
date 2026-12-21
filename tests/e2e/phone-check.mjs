@@ -96,13 +96,43 @@ for (const width of [360, 390]) {
   expect(await page.isVisible('[data-act=shareinv]'), 'no copy/share invite button');
   await saved();
   let c = await cloud();
+  const code = c.invites.find((i) => i.email === 'priya@example.com')?.code || '';
+  const shown = `${code.slice(0, 4)}-${code.slice(4)}`;
+  expect(/^[A-HJ-NP-Z2-9]{8}$/.test(code), 'the invite has no code');
+  const note = await page.textContent('.card.soft');
+  expect(note.includes(`#join=${code}`) && note.includes(shown), 'the invite note does not show the link with its code');
+  expect((await page.textContent('.body')).includes(shown), 'the waiting invite does not show its code');
+  // Send it again from the list: the message has the link with the code
+  await page.evaluate(() => { navigator.share = async (d) => { window.sharedText = d.text; }; });
+  await act('reinvite'); const msg = await page.evaluate(() => window.sharedText || '');
+  expect(msg.includes(`#join=${code}`) && msg.includes('priya@example.com'), `the invite message is missing the link or email: ${msg}`);
+  // Inviting the same email twice explains what to do
+  await page.fill('[data-f=iname]', 'Priya'); await page.fill('[data-f=iemail]', 'priya@example.com'); await chip('irole', 'Carer');
+  await act('invite'); await page.waitForSelector('[role=alert]');
+  expect((await page.textContent('[role=alert]')).includes('already has an invite waiting'), 'no clear message for a second invite to the same email');
   expect(c.records.some((r) => r.kind === 'setup' && r.data.clients?.[0]?.first === 'Alex'), 'Alex was not saved to the cloud');
   await act('back'); await act('signout'); await act('signout'); await page.waitForSelector('[data-act=auth][data-id=signup]');
 
-  // 4. The carer joins and works a shift
-  await act('auth', 'signup');
+  // 4. The carer joins and works a shift. At 390 px she opens the invite link. At 360 px she opens the app
+  // without it: the email alone doesn't let her in, and she types the code instead.
+  if (width === 390) {
+    await page.goto(`${BASE}icons/icon.svg`); await page.goto(`${BASE}#join=${code}`); await page.waitForSelector('[data-act=signup]');
+    expect((await page.textContent('.body')).includes(shown), 'the invite link did not keep the code');
+    await check('create account with invite code');
+    expect(!(await page.url()).includes('#join'), 'the invite code was left in the address bar');
+  } else await act('auth', 'signup');
   await page.fill('[data-f=name]', 'Priya'); await page.fill('[data-f=email]', 'priya@example.com'); await page.fill('[data-f=pw]', 'sample-pass-2');
-  await act('signup'); await page.waitForSelector('.tiles'); await saved(); await check('carer today');
+  await act('signup');
+  if (width === 360) {
+    await page.waitForSelector('[data-act=teamjoin]'); await check('join with a code');
+    expect(!(await cloud()).members.some((m) => m.name === 'Priya'), 'the carer joined with just the invited email');
+    await page.fill('[data-f=jcode]', 'WRONG234'); await act('teamjoin'); await page.waitForSelector('[role=alert]');
+    expect((await page.textContent('[role=alert]')).includes("doesn't match"), 'no message for a wrong invite code');
+    await check('wrong invite code');
+    await page.fill('[data-f=jcode]', ` ${shown.toLowerCase()} `); await act('teamjoin');
+  }
+  await page.waitForSelector('.tiles'); await saved(); await check('carer today');
+  expect(await page.evaluate(() => !localStorage.getItem('carenotes-join')), 'the used invite code was kept on the phone');
   expect((await page.textContent('.hd h2')).includes('Alex'), 'carer does not see Alex');
   await act('form', 'water'); await chip('amt', '250 ml'); await check('water'); await act('save', 'water');
   await act('form', 'meds'); await page.click('[data-chip^="m_"][data-v="Given"]'); await check('medicine log'); await act('savemeds');
