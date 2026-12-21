@@ -10,6 +10,7 @@ import { toCsv } from './lib/csv.js';
 import { cloudOn, getApi, friendly } from './cloud.js';
 import { createSyncer, loadCloudState, saveCloudState } from './syncer.js';
 import { METRICS, weeklySeries, compareHalves, trendSentence } from './lib/trends.js';
+import { incidentsToAlert, rollShifts } from './lib/alerts.js';
 {
 const IC={
 back:'<path d="m15 18-6-6 6-6"/>',
@@ -51,12 +52,12 @@ const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nowHM=()=>new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Australia/Sydney'});
 const fmt=hm=>{if(!hm||!hm.includes(':'))return hm||'';let[h,m]=hm.split(':').map(Number);const ap=h>=12?'pm':'am';h=h%12||12;return`${h}:${String(m).padStart(2,'0')} ${ap}`};
-const TODAY=todayLocal();
+let TODAY=todayLocal();
 const rel=n=>{const x=new Date(TODAY+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
 const arr=v=>Array.isArray(v)?v:(v?[v]:[]);
 
 const D={clients:[],sched:{},meds:{},goals:{},logs:[],notes:[],incidents:[],plan:[],reports:[],deleted:[],
- done:{},planSeen:{},updSeen:0,since0:0,shift:{},shiftStart:{},shiftType:{},shiftDay:TODAY,me:{name:'',lang:'English'},remind:false};
+ done:{},planSeen:{},incSeen:{},updSeen:0,since0:0,shift:{},shiftStart:{},shiftType:{},shiftDay:TODAY,me:{name:'',lang:'English'},remind:false};
 const st={role:null,client:'',day:TODAY,tab:null,stack:[],draft:{},inc:null,fs:17,dark:false,menu:false,filter:'All',sz:null,toastT:0};
 const app=document.getElementById('app');
 const C=id=>D.clients.find(c=>c.id===id);
@@ -119,7 +120,7 @@ const sumCard=(c,day=TODAY)=>{const s=summary(c,day),cl=C(c),tw=day===TODAY?' to
 const logRow=l=>`<div class="lg"><span class="ico${l.type==='seizure'?' sz':''}">${ic(F[l.type].i)}</span><div><b>${fmt(l.t)} · ${esc(F[l.type].l)}</b><div>${esc(F[l.type].sum(l.d))}</div><span>${esc(l.by)}</span></div></div>`;
 const whenOf=x=>{const tm=String(x.when||'').replace(/^(Today|\w{3})[ ,]+|^.*, /,'');if(!x.day)return x.when||'';const dd=x.day===TODAY?'Today':x.day===addD(TODAY,-1)?'Yesterday':`${dayName(x.day).slice(0,3)} ${shortDay(x.day)}`;return tm?`${dd}, ${tm}`:dd};
 const noteCard=n=>`<button class="note" data-go="note:${n.id}"><b>${esc(n.kind)} · ${esc(whenOf(n))}</b><p>${esc(n.text)}</p><span class="meta">From ${esc(n.by)} (carer) · Mood ${esc(n.mood)}${n.photos?` · ${n.photos} photo${n.photos>1?'s':''}`:''}${n.replies.length?` · ${n.replies.length} repl${n.replies.length>1?'ies':'y'}`:''}${n.thanks?' · Thanked':''}</span></button>`;
-const incCard=i=>`<button class="note inc" data-go="inc:${i.id}"><b>Incident: ${esc(i.kind.toLowerCase())} · ${esc(whenOf(i))}</b><p>${esc(i.what)}</p><span class="tag ${i.status==='Open'?'red':''}">${esc(i.status)}</span> <span class="meta">${esc(C(i.client).first)} · reported by ${esc(i.by)}</span></button>`;
+const incCard=i=>`<button class="note inc" data-go="inc:${i.id}"><b>Incident: ${esc(i.kind.toLowerCase())} · ${esc(whenOf(i))}</b><p>${esc(i.what)}</p><span class="tag ${i.status==='Open'?'red':''}">${esc(i.status)}</span>${st.pendInc?.has(i.id)?' <span class="tag sand">Not sent yet</span>':''} <span class="meta">${esc(C(i.client)?.first||'')} · reported by ${esc(i.by)}</span></button>`;
 const DN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const dt=d=>new Date(d+'T00:00:00Z');const iso=x=>x.toISOString().slice(0,10);
 const addD=(d,n)=>{const x=dt(d);x.setUTCDate(x.getUTCDate()+n);return iso(x)};
@@ -174,8 +175,8 @@ function go(s){stopMedia();st.resetArm=false;st.outArm=false;st.authErr='';st.de
 function back(){stopMedia();st.stack.pop();render()}
 function tab(t){stopMedia();st.resetArm=false;st.outArm=false;st.tab=t;st.stack=[t];if(t==='f-updates')D.updSeen=Date.now();render();app.querySelector('.body')?.scrollTo(0,0)}
 function setRole(r){st.role=r;st.menu=false;if(!C(st.client))st.client=D.clients[0]?.id||'';document.querySelectorAll('[data-role]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.role===r));tab(TABS[r][0][0]);
- if(r==='family'&&famUnseen())push('New update from a carer');if(r==='carer'&&planAlerts().length)push('Care plan changed');}
-function toast(t){const e=app.querySelector('.toast');if(!e)return;e.textContent=t;e.classList.add('show');clearTimeout(st.toastT);st.toastT=setTimeout(()=>e.classList.remove('show'),2600)}
+ if(r==='family'&&famUnseen()&&!newIncidents().length)push('New update from a carer');if(r==='carer'&&planAlerts().length)push('Care plan changed');}
+function toast(t){const e=app.querySelector('.toast');if(!e)return;e.textContent=t;e.classList.add('show');clearTimeout(st.toastT);st.toastT=setTimeout(()=>e.classList.remove('show'),Math.max(2600,t.length*65))}
 function push(t){setTimeout(()=>{const e=app.querySelector('.push');if(!e)return;e.querySelector('b').textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),3200)},350)}
 function openForm(type){st.draft={t:nowHM()};if(type==='water')st.draft.drink='Water';if(type==='seizure')st.sz=null;if(type==='end'){go('endnote');return}go('form:'+type)}
 
@@ -306,18 +307,19 @@ cnotes:()=>({t:'Shift notes',sub:CC().name,body:(D.notes.filter(n=>n.client===st
 'c-plan':()=>planRead(true),
 'c-plan-read':()=>planRead(false),
 'c-incidents':()=>{const L=D.incidents.filter(i=>i.client===st.client);return{t:'Incidents',sub:CC().name,menu:1,body:L.map(incCard).join('')||'<p class="empty">No incidents.</p>',foot:`<button class="btn red" data-act="incstart">${ic('alert')} Report incident</button>`}},
-inc:id=>{const i=D.incidents.find(x=>x.id===id),fam=st.role==='family';return{t:'Incident',sub:(C(i.client)?.name||'')+' · '+whenOf(i),body:`<div class="warn">${ic('alert')} ${esc(i.kind)} · Hurt: ${esc(i.hurt)} · ${esc(i.status)}</div>
+inc:id=>{const i=D.incidents.find(x=>x.id===id),fam=st.role==='family';if(!i)return{t:'Incident',body:'<p class="empty">This incident is no longer here.</p>'};if(fam&&!D.incSeen[id])D.incSeen[id]=Date.now();const wait=st.pendInc?.has(id);return{t:'Incident',sub:(C(i.client)?.name||'')+' · '+whenOf(i),body:`<div class="warn">${ic('alert')} ${esc(i.kind)} · Hurt: ${esc(i.hurt)} · ${esc(i.status)}</div>
  <div class="card"><h3>What happened</h3><p style="margin:0">${esc(i.what)}</p><p class="meta" style="margin:6px 0 0">Where: ${esc(i.where||'')}${i.wit&&arr(i.wit).length?' · Seen by: '+esc(arr(i.wit).join(', ')):''}</p></div>
  ${arr(i.body).length?`<div class="card"><h3>Injury</h3><p style="margin:0">${esc(arr(i.body).join(', '))}</p></div>`:''}
  <div class="card"><h3>What was done</h3><p style="margin:0">${esc(i.action)}</p></div>
- <p class="meta">Reported by ${esc(i.by)}. Family and managers were alerted at the same time.${i.closedBy?` Closed by ${esc(i.closedBy)}.`:''}</p>`,
+ ${wait?`<div class="warn">${ic('clock')}<span>Not sent yet. It sends by itself when there is signal. If it is urgent, phone the family or manager now.</span></div>`:''}
+ <p class="meta">Reported by ${esc(i.by)}.${wait?'':' Family and managers were alerted at the same time.'}${i.closedBy?` Closed by ${esc(i.closedBy)}.`:''}</p>`,
  foot:fam&&i.status==='Open'?`<button class="btn" data-act="closeinc" data-id="${id}">${ic('check')} Mark as handled</button>`:''}},
 incform:()=>{const s=st.inc.step,stp=INC[s];st.cf=stp.f;const d=st.draft;
- const body=s<5?fields(stp.f,true):`<div class="card"><p style="margin:0"><b>${esc(d.kind)}</b> · ${fmt(d.t)} · ${esc(d.where)}</p><p style="margin:6px 0 0">${esc(d.what)}</p><p class="meta" style="margin:6px 0 0">Hurt: ${esc(d.hurt)}${arr(d.body).length?' ('+esc(arr(d.body).join(', '))+')':''}<br>Done: ${esc(arr(d.act).join(', '))}${d.more?'. '+esc(d.more):''}</p></div><p class="small">Sending alerts <b>family</b> and <b>managers</b> at the same time. No review step.</p>`;
+ const body=s<5?fields(stp.f,true)+(s===2?`<button class="btn alt red" data-act="mic">${ic('mic')} Speak</button>`:''):`<div class="card"><p style="margin:0"><b>${esc(d.kind)}</b> · ${fmt(d.t)} · ${esc(d.where)}</p><p style="margin:6px 0 0">${esc(d.what)}</p><p class="meta" style="margin:6px 0 0">Hurt: ${esc(d.hurt)}${arr(d.body).length?' ('+esc(arr(d.body).join(', '))+')':''}<br>Done: ${esc(arr(d.act).join(', '))}${d.more?'. '+esc(d.more):''}</p></div><p class="small">Sending alerts <b>family</b> and <b>managers</b> at the same time. No review step.</p>`;
  return{t:'Report incident',sub:`Step ${s+1} of 6 · ${CC().name}`,body:`<div class="steps">${INC.map((_,k)=>`<span class="${k<=s?'on':''}"></span>`).join('')}</div><h3 style="margin:4px 0 0;font-size:1.15em">${stp.h}</h3>${body}<p class="small mute">Saved as you go.</p>`,
  foot:s<5?`<div class="two">${s?'<button class="btn alt red" data-act="incprev">Back</button>':''}<button class="btn red" data-act="incnext" ${ok(stp.f)?'':'disabled'}>Next</button></div>`:`<button class="btn red" data-act="incsend">${ic('alert')} Send incident</button>`}},
 /* family */
-'f-updates':()=>{const c=CC();const items=[...D.notes.filter(n=>n.client===c.id).map(n=>({d:n.day,o:n.ord||0,h:noteCard(n)})),...D.reports.filter(n=>n.client===c.id).map(n=>({d:n.day,o:n.ord||0,h:noteCard(n)})),...D.incidents.filter(i=>i.client===c.id).map(i=>({d:i.day,o:i.ord||0,h:incCard(i)}))].sort((a,b)=>b.d.localeCompare(a.d)||b.o-a.o);
+'f-updates':()=>{const c=CC();const items=[...D.notes.filter(n=>n.client===c.id).map(n=>({d:n.day,a:n.at||0,o:n.ord||0,h:noteCard(n)})),...D.reports.filter(n=>n.client===c.id).map(n=>({d:n.day,a:n.at||0,o:n.ord||0,h:noteCard(n)})),...D.incidents.filter(i=>i.client===c.id).map(i=>({d:i.day,a:i.at||0,o:i.ord||0,h:incCard(i)}))].sort((a,b)=>b.d.localeCompare(a.d)||(b.a||0)-(a.a||0)||b.o-a.o);if(famUnseen())D.updSeen=Date.now();
  const open=D.incidents.filter(i=>i.client===c.id&&i.status==='Open').length;
  return{t:`Updates for ${c.first}`,sub:open?`${open} open incident${open>1?'s':''}`:'Newest first',body:`${pickRow()}<div class="sec"><h3>${esc(c.first)}'s day so far</h3><button class="tl" data-go="c-log">Full log</button></div>${sumCard(c.id)}<div class="sec"><h3>Notes and incidents</h3></div>`+(items.map(x=>x.h).join('')||`<p class="empty">No notes yet. Carers' handovers and incidents show here.</p>`),foot:`<button class="btn alt" data-go="export">${ic('file')} Export PDF</button>`}},
 note:id=>{const n=(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)),fam=st.role==='family';return{t:n.kind,sub:whenOf(n)+' · '+C(n.client).name,body:`<div class="card"><p style="margin:0 0 8px">${esc(n.text)}</p><p class="meta" style="margin:0">Mood: <b>${esc(n.mood)}</b>${n.language?` · spoke ${esc(n.language)}`:''}${n.confirmed?' · read back and confirmed':''}</p>${n.sum&&n.sum.length?`<hr style="border:0;border-top:1px solid var(--line)">${n.sum.map(x=>`<div class="meta">${esc(x)}</div>`).join('')}`:''}</div>
@@ -434,11 +436,26 @@ me:()=>{const fam=st.role==='family';st.draft.melang??=D.me.lang;return{t:'Me',s
  ${isAdmin()?`<button class="row" data-act="people">${ic('users')}<span class="grow"><b>People and invites</b><i>Invite carers and family</i></span>${ic('next')}</button>`:''}`:''}
  ${installCard()}
  ${sampleCard()}<p class="small mute">${CS.team?`Saved on this phone and in ${esc(CS.team.team)}'s cloud.`:'Everything is saved on this phone only.'}</p>
- <p class="small mute" style="text-align:center">CareNotes by CCDAS · version 0.6.1</p>`}},
+ <p class="small mute" style="text-align:center">CareNotes by CCDAS · version 0.7.0</p>`}},
 'f-incidents':()=>({t:'All incidents',sub:CC().name,body:D.incidents.filter(i=>i.client===st.client).map(incCard).join('')||'<p class="empty">No incidents.</p>'})
 };
 function planAlerts(cid){return D.plan.filter(p=>(!cid||p.client===cid)&&p.at&&p.by!==D.me.name&&p.at>(D.since0||0)&&p.at>(D.planSeen[p.client]||0))}
 function famUnseen(){const since=Math.max(D.updSeen||0,D.since0||0);return[...D.notes,...D.reports,...D.incidents].filter(x=>x.at&&x.at>since&&x.by!==D.me.name).length}
+/* Incident alerts. Family and managers get the same alert at the same moment: a red bar on every screen
+   until they open the incident, plus a pop-up and a buzz when it arrives. Open incidents nobody has handled count, however old. */
+function newIncidents(){return st.role==='family'?incidentsToAlert(D.incidents,{me:D.me.name,seen:D.incSeen}):[]}
+function alertBar(){const L=newIncidents();if(!L.length)return'';const i=L[0],who=C(i.client)?.first;
+ return`<button class="alertbar" data-act="openinc" data-id="${esc(i.id)}">${ic('alert')}<span><b>${L.length>1?`${L.length} new incidents`:'New incident'}: ${esc(i.kind)}${who?' · '+esc(who):''}</b><br>${esc(whenOf(i))} · from ${esc(i.by)}. Tap to read.</span></button>`}
+const alerted=new Set();
+function notifyIncidents(){const fresh=newIncidents().filter(i=>!alerted.has(i.id));if(!fresh.length)return;fresh.forEach(i=>alerted.add(i.id));const i=fresh[0];
+ push(`New incident: ${i.kind}${C(i.client)?' · '+C(i.client).first:''}`);try{navigator.vibrate?.([300,120,300,120,300])}catch{}}
+/* Incidents go to the cloud straight away, and the carer is told plainly whether they went. */
+function sendNow(id){if(!SY){toast('Saved on this phone only. Sign in so family and managers get it.');return}
+ if(!navigator.onLine){toast('No signal. Saved on this phone. It sends by itself when there is signal. If it is urgent, phone the family or manager now.');return}
+ toast('Sending to family and managers…');SY.sync().then(()=>{if(SY&&!SY.isSent(id)){refresh();toast('Not sent yet. It keeps trying by itself. If it is urgent, phone the family or manager now.')}})}
+/* The date moves on at midnight even when the app stays open. A sleepover that is still on carries on into the new day. */
+function newDay(){const t=todayLocal();if(t===TODAY)return false;if(st.day===TODAY)st.day=t;TODAY=t;rollShifts(D,TODAY);return true}
+function refresh(){const y=app.querySelector('.body')?.scrollTop;render();const b=app.querySelector('.body');if(b&&y)b.scrollTop=y}
 function pickRow(){return D.clients.length>1?`<div class="fchips" role="group" aria-label="Who">${D.clients.map(c=>`<button class="chip" data-act="fpick" data-id="${esc(c.id)}" aria-pressed="${c.id===st.client}">${esc(c.first)}</button>`).join('')}</div>`:''}
 const SAMPLE_IDS=new Set(['sam','rosa','jordan']);
 function sampleCard(){if(!isAdmin()||!D.clients.some(c=>SAMPLE_IDS.has(c.id)))return'';return`<div class="card"><h3>Old sample data</h3><p class="meta" style="margin:0 0 10px">Sam, Rosa and Jordan are made-up people from the demo. Remove them and their notes from the team.</p><button class="btn alt red" data-act="unsample">${st.unArm?'Tap again to remove':'Remove sample data'}</button></div>`}
@@ -472,18 +489,18 @@ function render(){
  ${cloudOn()?`<button class="btn" data-act="auth" data-id="signin">${ic('user')} Sign in</button><button class="btn alt" data-act="auth" data-id="signup">${ic('plus')} Create account</button>
  <p class="small mute">Family or manager? Create an account, then start your team. Carer? Create an account with the email you were invited with.</p>`:`<p class="warn">The cloud isn't set up for this copy of the app.</p>`}
  ${standalone()?'':`<button class="tl" data-act="${installEvt?'install':'howinstall'}">${ic('down')} ${installEvt?'Install the app':'How to put it on your home screen'}</button>`}</div>`;persist();strip();return}
- if(!C(st.client))st.client=D.clients[0]?.id||'';
- const [k0,arg]=cur().split(':');const k=!D.clients.length&&!NOCLIENT.has(k0)?'empty':k0;const s=S[k](arg);const isTab=st.stack.length===1;
+ if(!C(st.client))st.client=D.clients[0]?.id||'';newDay();st.pendInc=new Set(SY?SY.unsent('incident'):[]);
+ const [k0,arg]=cur().split(':');const k=!D.clients.length&&!NOCLIENT.has(k0)?'empty':k0;const s=S[k](arg);const isTab=st.stack.length===1;const ab=alertBar();
  const pa=planAlerts().length,fu=famUnseen();const badge=t=>t==='c-today'&&pa?`<span class="badge tbadge">${pa}</span>`:t==='f-updates'&&fu?`<span class="badge">${fu}</span>`:'';
  const lead=!isTab?`<button class="ib" data-act="back" aria-label="Back">${ic('back')}</button>`:(st.role==='carer'?`<button class="ib" data-act="menu" aria-label="Clients and menu">${ic('menu')}</button>`:'');
  app.innerHTML=`<div class="push" role="status"><span class="logo">C</span><span><b></b><br><span class="small mute">CareNotes · now</span></span></div>
- <div class="hd">${lead}<h2>${esc(s.t)}${s.sub?`<small>${esc(s.sub)}</small>`:''}</h2>${s.right||''}</div>
+ <div class="hd">${lead}<h2>${esc(s.t)}${s.sub?`<small>${esc(s.sub)}</small>`:''}</h2>${s.right||''}</div>${ab}
  <div class="body">${s.body}</div>${s.foot?`<div class="foot">${s.foot}</div>`:''}
  ${isTab?`<nav class="tabs" aria-label="Main">${TABS[st.role].map(([t,l,i])=>`<button data-tab="${t}" ${st.tab===t?'aria-current="page"':''}>${ic(i)}${l}${badge(t)}</button>`).join('')}</nav>`:''}
  ${st.menu?drawer():''}<div class="toast" role="status"></div>`;
  const run=k==='form'&&arg==='seizure'&&st.sz&&st.sz.run;
  if(run&&!tick){tick=setInterval(updT,250)}if(!run&&tick){clearInterval(tick);tick=null}if(run)updT();
- persist();hydrate();strip();
+ persist();hydrate();strip();if(st.role==='family')notifyIncidents();
 }
 function updT(){const e=document.getElementById('szt');if(!e||!st.sz)return;const sec=Math.floor((Date.now()-st.sz.start)/1000);e.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
  const w=document.getElementById('szw');if(sec>=300&&w&&!w.dataset.on){w.dataset.on=1;w.innerHTML='<b>Over 5 minutes.</b> Follow the seizure plan and call 000 now.'}}
@@ -493,7 +510,7 @@ function drawer(){return`<div class="scrim" data-act="menu"></div><nav class="dr
 
 /* ---------- actions ---------- */
 let ord=1;
-function addLog(type,d,t){D.logs.push({c:st.client,type,t:t||nowHM(),day:TODAY,by:D.me.name,d});const sch=D.sched[st.client],dn=D.done[st.client]||(D.done[st.client]=[]);const k=sch.findIndex((s,i)=>s[2]===type&&!dn.includes(i));if(k>=0)dn.push(k)}
+function addLog(type,d,t){newDay();D.logs.push({c:st.client,type,t:t||nowHM(),day:TODAY,by:D.me.name,d});const sch=D.sched[st.client],dn=D.done[st.client]||(D.done[st.client]=[]);const k=sch.findIndex((s,i)=>s[2]===type&&!dn.includes(i));if(k>=0)dn.push(k)}
 const A={
 back,
 menu:()=>{st.menu=!st.menu;render()},
@@ -558,13 +575,13 @@ szstop:()=>{const sec=Math.floor((Date.now()-st.sz.start)/1000);st.sz.run=false;
 szsave:()=>{saveFields();const d={dur:st.draft.dur,type:st.draft.type,seen:st.draft.seen,rescue:st.draft.rescue,after:st.draft.after,note:st.draft.note};const long=(st.draft.secs||0)>=300||d.dur==='Over 5 min';
  addLog('seizure',d,st.draft.t);const serious=long||(d.rescue&&d.rescue!=='No')||arr(d.after).includes('Injured');st.sz=null;st.draft={};back();
  if(serious){A.incstart();st.draft.kind='Seizure';render();toast('Serious seizure: please also report it')}else toast('Seizure logged')},
-startshift:()=>{const c=st.client;D.shiftType[c]=st.draft.stype||guessShift();D.shift[c]='on';D.shiftStart[c]=nowHM();if(st.draft.arrive)addLog('mood',{mood:st.draft.arrive,beh:arr(st.draft.flag)});const dn=D.done[c]||(D.done[c]=[]);if(!dn.includes(0))dn.push(0);st.draft={};st.stack=[st.tab];render();toast('Shift started. Have a good one.')},
+startshift:()=>{newDay();const c=st.client;D.shiftType[c]=st.draft.stype||guessShift();D.shift[c]='on';D.shiftStart[c]=nowHM();if(st.draft.arrive)addLog('mood',{mood:st.draft.arrive,beh:arr(st.draft.flag)});const dn=D.done[c]||(D.done[c]=[]);if(!dn.includes(0))dn.push(0);st.draft={};st.stack=[st.tab];render();toast('Shift started. Have a good one.')},
 mic:()=>{const t=app.querySelector('[data-f=text],[data-f=what]');const R=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!R){toast("Tap the mic on your phone's keyboard to speak");t?.focus();return}if(dict){dict.stop();return}
  dict=new R();dict.lang='en-AU';dict.interimResults=false;dict.onresult=e=>{const s=[...e.results].map(r=>r[0].transcript).join(' ');if(!t)return;t.value=(t.value?t.value+' ':'')+s;t.dispatchEvent(new Event('input',{bubbles:true}))};
  dict.onend=()=>{dict=null};try{dict.start();toast('Listening… tap Speak again to stop')}catch{dict=null}},
 photo:()=>{saveFields();st.draft.photos=(st.draft.photos||0)+1;render();toast('Photo added (sample)')},
-sendnote:()=>{saveFields();const d=st.draft,c=st.client;const sum=todayLogs(c).filter(l=>l.by===D.me.name).map(l=>`${fmt(l.t)} · ${F[l.type].l}: ${F[l.type].sum(l.d)}`);
+sendnote:()=>{saveFields();newDay();const d=st.draft,c=st.client;const sum=todayLogs(c).filter(l=>l.by===D.me.name).map(l=>`${fmt(l.t)} · ${F[l.type].l}: ${F[l.type].sum(l.d)}`);
  D.notes.unshift({id:rid('n'),at:Date.now(),client:c,by:D.me.name,when:nowStr(),day:TODAY,ord:ord++,kind:KIND[D.shiftType[c]||guessShift()],mood:d.mood,text:(d.text||'').trim()||`${C(c).first} had a ${d.mood.toLowerCase()} shift.`,sum,photos:d.photos||0,replies:[],thanks:false});
  D.shift[c]='done';const dn=D.done[c]||(D.done[c]=[]);const e=D.sched[c].findIndex(s=>s[2]==='end');if(e>=0&&!dn.includes(e))dn.push(e);st.draft={};st.stack=[st.tab];render();toast('Sent. Family and next carer can read it.')},
 endstart:()=>{stopMedia();st.draft={lang:D.me.lang,...prefill(st.client)};st.ho={step:0,audio:null,video:null};go('handover')},
@@ -582,7 +599,7 @@ vid:async()=>{if(video?.startedAt){clearInterval(recT);const r=video;video=null;
  try{video=new VideoRecorder();render();await video.preview(document.getElementById('cam'))}catch{video?.release();video=null;render();toast('Please allow the camera, then try again');return}},
 readback:()=>{saveFields();const s=window.speechSynthesis;if(!s){toast('Read aloud is not available on this phone');return}s.cancel();const u=new SpeechSynthesisUtterance(st.draft.text||'The English note is empty.');u.lang='en-AU';u.rate=.9;s.speak(u)},
 confirm:()=>{saveFields();st.draft.confirmed=!st.draft.confirmed;const y=app.querySelector('.body').scrollTop;render();app.querySelector('.body').scrollTop=y},
-hosend:async()=>{const d=st.draft,c=st.client,type=D.shiftType[c]||guessShift(),base=baseName(),id=rid('r');
+hosend:async()=>{newDay();const d=st.draft,c=st.client,type=D.shiftType[c]||guessShift(),base=baseName(),id=rid('r');
  try{await db.putNote({id,audioBlob:st.ho.audio,videoBlob:st.ho.video})}catch{toast('Could not save the recordings on this phone');return}
  const sum=todayLogs(c).filter(l=>l.by===D.me.name).map(l=>`${fmt(l.t)} · ${F[l.type].l}: ${F[l.type].sum(l.d)}`);const text=String(d.text).trim();
  D.reports.unshift({id,at:Date.now(),client:c,by:D.me.name,when:nowStr(),day:TODAY,kind:KIND[type]+' report',mood:d.mood,text,sum,photos:0,replies:[],thanks:false,media:true,
@@ -605,8 +622,9 @@ reset:async()=>{if(!st.resetArm){st.resetArm=true;render();return}leaving=true;t
 incstart:()=>{st.inc={step:0};st.draft={t:nowHM()};go('incform')},
 incnext:()=>{saveFields();if(!ok(INC[st.inc.step].f))return;st.inc.step++;render();app.querySelector('.body').scrollTo(0,0)},
 incprev:()=>{saveFields();st.inc.step--;render()},
-incsend:()=>{const d=st.draft;D.incidents.unshift({id:rid('i'),at:Date.now(),client:st.client,kind:d.kind,when:'Today, '+fmt(d.t),day:TODAY,ord:ord++,where:d.where,wit:d.wit,what:d.what.trim(),action:arr(d.act).join(', ')+(d.more?'. '+d.more:''),hurt:d.hurt,body:d.hurt==='No'?[]:arr(d.body),by:D.me.name,status:'Open'});
- st.draft={};st.stack.pop();render();toast('Sent. Family and managers alerted.')},
+incsend:()=>{newDay();const d=st.draft,id=rid('i');D.incidents.unshift({id,at:Date.now(),client:st.client,kind:d.kind,when:'Today, '+fmt(d.t),day:TODAY,ord:ord++,where:d.where,wit:d.wit,what:d.what.trim(),action:arr(d.act).join(', ')+(d.more?'. '+d.more:''),hurt:d.hurt,body:d.hurt==='No'?[]:arr(d.body),by:D.me.name,status:'Open'});
+ st.draft={};st.stack.pop();render();sendNow(id)},
+openinc:id=>{const i=D.incidents.find(x=>x.id===id);if(i&&C(i.client))st.client=i.client;go('inc:'+id)},
 closeinc:id=>{const i=D.incidents.find(x=>x.id===id);i.status='Closed';i.closedBy=D.me.name;render();toast('Marked as handled')},
 thanks:id=>{(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)).thanks=true;render();toast('Thanks sent to the carer')},
 reply:id=>{saveFields();const t=(st.draft.reply||'').trim();if(!t){toast('Write a reply first');return}(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)).replies.push({by:D.me.name,text:t});st.draft.reply='';render();toast('Reply sent')},
@@ -623,8 +641,8 @@ del:()=>A.reset()
 
 const KEY='carenotes-data-v2',UIKEY='carenotes-ui-v1';
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.v===1)Object.assign(D,s.D)}catch{}
-for(const k of ['reports','deleted','logs','notes','incidents','plan','clients'])if(!Array.isArray(D[k]))D[k]=[];for(const k of ['sched','meds','goals','done','shift','shiftStart','shiftType','planSeen'])if(!D[k]||typeof D[k]!=='object')D[k]={};
-if(D.shiftDay!==TODAY){D.shift={};D.done={};D.shiftType={};D.shiftDay=TODAY}
+for(const k of ['reports','deleted','logs','notes','incidents','plan','clients'])if(!Array.isArray(D[k]))D[k]=[];for(const k of ['sched','meds','goals','done','shift','shiftStart','shiftType','planSeen','incSeen'])if(!D[k]||typeof D[k]!=='object')D[k]={};
+rollShifts(D,TODAY);
 /* ---------- install as an app ---------- */
 let installEvt=null;
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
@@ -651,7 +669,8 @@ async function afterSignIn(user){if(!user)return;CS.user=user;const api=await ge
  if(CS.team?.id!==t.id||CS.userId!==user.id){CS.userId=user.id;D.since0=Date.now();CS.loaded=false;CS.since=null;CS.sent={};CS.media={}}
  CS.team=t;saveCloudState(CS);startSync();
  st.auth=null;D.me.name=t.name;setRole(t.role==='carer'?'carer':'family');toast(`Signed in to ${t.team}`)}
-function startSync(){SY?.stop();SY=createSyncer({D,cs:CS,onChange:()=>{const b=app.querySelector('.body'),y=b?.scrollTop;render();const b2=app.querySelector('.body');if(b2&&y)b2.scrollTop=y},onStatus:(text,kind)=>{st.sync={text,kind};strip();const e=app.querySelector('.syncline');if(e){e.textContent=text;e.className='syncline '+kind}}});SY.start()}
+function startSync(){SY?.stop();SY=createSyncer({D,cs:CS,onChange:refresh,onStatus:(text,kind)=>{st.sync={text,kind};strip();const e=app.querySelector('.syncline');if(e){e.textContent=text;e.className='syncline '+kind}
+ if(kind==='ok'&&st.pendInc?.size&&SY){const n=[...st.pendInc].filter(id=>SY.isSent(id)).length;if(n){refresh();toast(n>1?'Incidents sent. Family and managers alerted.':'Incident sent. Family and managers alerted.')}}}});SY.start()}
 function cloudCard(){if(!cloudOn())return`<div class="card"><h3>Cloud</h3><p class="meta" style="margin:0">Not switched on yet. Everything stays on this phone.</p></div>`;
  if(!CS.user||!CS.team)return`<div class="card"><h3>Cloud</h3><p class="meta" style="margin:0 0 10px">Sign in so your notes are backed up and shared with your team.</p><button class="btn" data-act="auth" data-id="${CS.user?'team':'signin'}">${ic('user')} ${CS.user?'Join a team':'Sign in'}</button></div>`;
  const n=SY?.pending()||0;
@@ -664,7 +683,7 @@ function strip(){const t=document.querySelector('.topstrip');if(!t)return;const 
 let lastSaved='';
 function setDark(on){st.dark=on;document.documentElement.dataset.theme=on?'dark':'light';document.querySelector('[data-theme-toggle]')?.setAttribute('aria-pressed',on);persist()}
 let leaving=false;
-function persist(){if(leaving)return;try{const j=JSON.stringify({v:1,D});if(j!==lastSaved){if(lastSaved&&SY){SY.soon();if(SY.pending()>0){st.sync={text:'Saving…',kind:'busy'};strip()}}lastSaved=j}localStorage.setItem(KEY,j);localStorage.setItem(UIKEY,JSON.stringify({role:st.role,client:st.client,fs:st.fs,dark:st.dark}))}catch{}}
+function persist(){if(leaving)return;try{const j=JSON.stringify({v:1,D});if(j!==lastSaved){if(lastSaved&&SY){SY.soon();if(SY.pending()>0){st.sync=navigator.onLine?{text:'Saving…',kind:'busy'}:{text:'Offline. Saved on this phone, will send later.',kind:'wait'};strip()}}lastSaved=j}localStorage.setItem(KEY,j);localStorage.setItem(UIKEY,JSON.stringify({role:st.role,client:st.client,fs:st.fs,dark:st.dark}))}catch{}}
 document.addEventListener('click',e=>{
  if(e.target.closest('[data-theme-toggle]')){setDark(!st.dark);render();return}
  const r=e.target.closest('[data-role],[data-role-pick]');if(r){setRole(r.dataset.role||r.dataset.rolePick);return}
@@ -686,5 +705,6 @@ if(!st.role)render();
 const RECOVERY=/type=recovery/.test(location.hash);
 if(cloudOn())(async()=>{try{const api=await getApi();const u=await api.session();if(u&&RECOVERY){CS.user=u;go('newpw');return}if(!u){if(CS.user){CS.user=null;CS.team=null;saveCloudState(CS)}return}CS.user=u;if(CS.team){D.me.name=CS.team.name||D.me.name;startSync();setRole(CS.team.role==='carer'?'carer':'family');api.teams().then(ts=>{const t=ts.find(x=>x.id===CS.team.id);if(t){CS.team=t;saveCloudState(CS);strip()}}).catch(()=>{})}else await afterSignIn(u)}catch{}})();
 askPersistentStorage();
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&st.role&&newDay())refresh()});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 }
