@@ -45,6 +45,7 @@
       return { members: s.members.filter((m) => m.team_id === team), invites: s.invites.filter((i) => i.team_id === team && !i.used_at) };
     },
     async invite(team, { email, name, role }) { const s = load(); s.invites.push({ id: `i${s.invites.length + 1}`, team_id: team, email, name, role }); save(s); },
+    async removeMember(team, user) { const s = load(); s.members = s.members.filter((m) => !(m.team_id === team && m.user_id === user)); save(s); },
     async cancelInvite(id) { const s = load(); s.invites = s.invites.filter((i) => i.id !== id); save(s); },
     async pull(team, since) {
       await tick(); const s = load();

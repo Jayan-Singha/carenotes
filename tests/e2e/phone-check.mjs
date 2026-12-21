@@ -83,12 +83,17 @@ for (const width of [360, 390]) {
   await page.click('[data-act=planfor]'); await page.click('.foot [data-go="pedit:new"]'); await chip('cat', 'Seizures');
   await page.fill('[data-f=ptitle]', 'Seizure plan'); await page.fill('[data-f=pbody]', 'Time it. Keep Alex safe on their side. Over 5 minutes: call 000.');
   await check('add instruction'); await page.click('[data-act=psave]'); await page.waitForSelector('[data-go^="pedit:p-"]'); await check('care plan');
+  // A second instruction added by mistake can be removed (two taps)
+  await page.click('.foot [data-go="pedit:new"]'); await page.fill('[data-f=ptitle]', 'Oops'); await page.fill('[data-f=pbody]', 'Added by mistake');
+  await page.click('[data-act=psave]'); await page.click('[data-go^="pedit:p-"]:has-text("Oops")'); await act('pdel'); await act('pdel');
+  await page.waitForSelector('[data-go^="pedit:p-"]'); expect(!(await page.textContent('.body')).includes('Oops'), 'removed instruction still shows');
   await home(); await page.click('[data-tab=f-updates]'); await check('family updates (empty)');
 
   // 3. Invite a carer, then sign out
   await page.click('[data-tab=me]'); await check('family me'); await act('people'); await page.waitForSelector('[data-chip=irole]'); await check('people');
   await page.fill('[data-f=iname]', 'Priya'); await page.fill('[data-f=iemail]', 'Priya@Example.com'); await chip('irole', 'Carer');
   await act('invite'); await page.waitForSelector('[data-act=uninvite]'); await check('people with invite');
+  expect(await page.isVisible('[data-act=shareinv]'), 'no copy/share invite button');
   await saved();
   let c = await cloud();
   expect(c.records.some((r) => r.kind === 'setup' && r.data.clients?.[0]?.first === 'Alex'), 'Alex was not saved to the cloud');
