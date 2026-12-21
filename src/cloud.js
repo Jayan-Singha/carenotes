@@ -28,6 +28,7 @@ export function friendly(err) {
   if (/already registered|already been registered/i.test(m)) return 'That email already has an account. Sign in instead.';
   if (/password should be at least|weak password/i.test(m)) return 'Use a longer password (at least 8 characters).';
   if (/rate limit|too many/i.test(m)) return 'Too many tries. Wait a minute and try again.';
+  if (/invites_waiting_email/.test(m)) return 'That email already has an invite waiting. Tap Send next to it to send it again.';
   if (/failed to fetch|network|load the cloud/i.test(m)) return 'No connection. Your work is saved on this phone and will send later.';
   return m || 'Something went wrong. Try again.';
 }
@@ -41,6 +42,15 @@ export async function getApi() {
   const sb = lib.createClient(CLOUD.url, CLOUD.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
   const me = (u) => (u ? { id: u.id, email: u.email, name: u.user_metadata?.name || '' } : null);
   const redirect = location.href.split('#')[0].split('?')[0];
+  // The alert function (supabase/functions/alert). Errors carry its reason and HTTP status.
+  async function callAlert(body) {
+    const { data, error } = await sb.functions.invoke('alert', { body });
+    if (!error) return data;
+    let why = '';
+    const status = error.context?.status || 0;
+    try { why = (await error.context.json()).error || ''; } catch { /* no reason given */ }
+    throw Object.assign(new Error(why || error.message), { status });
+  }
 
   api = {
     async session() { const { data } = await sb.auth.getSession(); return me(data.session?.user); },
@@ -55,9 +65,10 @@ export async function getApi() {
     async setPassword(password) { const { error } = await sb.auth.updateUser({ password }); fail(error); },
     async signOut() { await sb.auth.signOut(); },
 
-    /** Join any teams that invited this email, then list my teams with my role in each. */
+    /** Join the team that invited this email, with the invite's code. Returns how many invites it used (0: no match). */
+    async join(code) { const { data, error } = await sb.rpc('accept_invites', { p_code: code }); fail(error); return data || 0; },
+    /** My teams, with my role in each. */
     async teams() {
-      await sb.rpc('accept_invites');
       const { data: { user } } = await sb.auth.getUser();
       const { data, error } = await sb.from('members').select('team_id, name, role, teams(name)').eq('user_id', user.id);
       fail(error);
@@ -67,12 +78,17 @@ export async function getApi() {
     async people(team) {
       const [m, i] = await Promise.all([
         sb.from('members').select('user_id, name, role').eq('team_id', team).order('name'),
-        sb.from('invites').select('id, email, name, role, used_at').eq('team_id', team).is('used_at', null).order('created_at'),
+        sb.from('invites').select('id, email, name, role, code, used_at').eq('team_id', team).is('used_at', null).order('created_at'),
       ]);
       fail(m.error);
       return { members: m.data, invites: i.data || [] };
     },
-    async invite(team, { email, name, role }) { const { error } = await sb.from('invites').insert({ team_id: team, email: email.toLowerCase(), name, role }); fail(error); },
+    /** Adds an invite and returns its code, which goes in the invite message. */
+    async invite(team, { email, name, role }) {
+      const { data, error } = await sb.from('invites').insert({ team_id: team, email: email.toLowerCase(), name, role }).select('code').single();
+      fail(error);
+      return data.code;
+    },
     async removeMember(team, user) { const { error } = await sb.from('members').delete().eq('team_id', team).eq('user_id', user); fail(error); },
     async cancelInvite(id) { const { error } = await sb.from('invites').delete().eq('id', id); fail(error); },
 
@@ -108,6 +124,16 @@ export async function getApi() {
       if (error && !/exists|duplicate/i.test(error.message)) fail(error);
     },
     async download(team, name) { const { data, error } = await sb.storage.from('media').download(`${team}/${name}`); fail(error); return data; },
+    /** Lock-screen alerts: the cloud's public key, this phone on or off, and sending alerts. */
+    async pushKey() { return (await callAlert({ op: 'key' })).publicKey; },
+    async savePush(row) {
+      const { error } = await sb.rpc('save_push', { p_endpoint: row.endpoint, p_p256dh: row.p256dh, p_auth: row.auth, p_app_url: row.app_url });
+      fail(error);
+    },
+    async dropPush(endpoint) { const { error } = await sb.from('push_subs').delete().eq('endpoint', endpoint); fail(error); },
+    /** Alert family and managers about an incident this person reported. Safe to call again. */
+    alert(team, id) { return callAlert({ op: 'incident', team, id }); },
+    testAlert() { return callAlert({ op: 'test' }); },
     /** Live changes from other phones. Returns a function that stops listening. */
     subscribe(team, onRow) {
       const ch = sb.channel(`records-${team}`)

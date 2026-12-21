@@ -10,6 +10,9 @@ import { toCsv } from './lib/csv.js';
 import { cloudOn, getApi, friendly } from './cloud.js';
 import { createSyncer, loadCloudState, saveCloudState } from './syncer.js';
 import { METRICS, weeklySeries, compareHalves, trendSentence } from './lib/trends.js';
+import { incidentsToAlert, rollShifts } from './lib/alerts.js';
+import { pushSupport, b64urlToBytes, subRow, sameKey, incFromLink, alertsDue } from './lib/push.js';
+import { cleanCode, showCode, codeFromLink, inviteMessage } from './lib/invite.js';
 {
 const IC={
 back:'<path d="m15 18-6-6 6-6"/>',
@@ -51,12 +54,12 @@ const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nowHM=()=>new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'Australia/Sydney'});
 const fmt=hm=>{if(!hm||!hm.includes(':'))return hm||'';let[h,m]=hm.split(':').map(Number);const ap=h>=12?'pm':'am';h=h%12||12;return`${h}:${String(m).padStart(2,'0')} ${ap}`};
-const TODAY=todayLocal();
+let TODAY=todayLocal();
 const rel=n=>{const x=new Date(TODAY+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
 const arr=v=>Array.isArray(v)?v:(v?[v]:[]);
 
 const D={clients:[],sched:{},meds:{},goals:{},logs:[],notes:[],incidents:[],plan:[],reports:[],deleted:[],
- done:{},planSeen:{},updSeen:0,since0:0,shift:{},shiftStart:{},shiftType:{},shiftDay:TODAY,me:{name:'',lang:'English'},remind:false};
+ done:{},planSeen:{},incSeen:{},updSeen:0,since0:0,shift:{},shiftStart:{},shiftType:{},shiftDay:TODAY,me:{name:'',lang:'English'},remind:false};
 const st={role:null,client:'',day:TODAY,tab:null,stack:[],draft:{},inc:null,fs:17,dark:false,menu:false,filter:'All',sz:null,toastT:0};
 const app=document.getElementById('app');
 const C=id=>D.clients.find(c=>c.id===id);
@@ -119,7 +122,7 @@ const sumCard=(c,day=TODAY)=>{const s=summary(c,day),cl=C(c),tw=day===TODAY?' to
 const logRow=l=>`<div class="lg"><span class="ico${l.type==='seizure'?' sz':''}">${ic(F[l.type].i)}</span><div><b>${fmt(l.t)} · ${esc(F[l.type].l)}</b><div>${esc(F[l.type].sum(l.d))}</div><span>${esc(l.by)}</span></div></div>`;
 const whenOf=x=>{const tm=String(x.when||'').replace(/^(Today|\w{3})[ ,]+|^.*, /,'');if(!x.day)return x.when||'';const dd=x.day===TODAY?'Today':x.day===addD(TODAY,-1)?'Yesterday':`${dayName(x.day).slice(0,3)} ${shortDay(x.day)}`;return tm?`${dd}, ${tm}`:dd};
 const noteCard=n=>`<button class="note" data-go="note:${n.id}"><b>${esc(n.kind)} · ${esc(whenOf(n))}</b><p>${esc(n.text)}</p><span class="meta">From ${esc(n.by)} (carer) · Mood ${esc(n.mood)}${n.photos?` · ${n.photos} photo${n.photos>1?'s':''}`:''}${n.replies.length?` · ${n.replies.length} repl${n.replies.length>1?'ies':'y'}`:''}${n.thanks?' · Thanked':''}</span></button>`;
-const incCard=i=>`<button class="note inc" data-go="inc:${i.id}"><b>Incident: ${esc(i.kind.toLowerCase())} · ${esc(whenOf(i))}</b><p>${esc(i.what)}</p><span class="tag ${i.status==='Open'?'red':''}">${esc(i.status)}</span> <span class="meta">${esc(C(i.client).first)} · reported by ${esc(i.by)}</span></button>`;
+const incCard=i=>`<button class="note inc" data-go="inc:${i.id}"><b>Incident: ${esc(i.kind.toLowerCase())} · ${esc(whenOf(i))}</b><p>${esc(i.what)}</p><span class="tag ${i.status==='Open'?'red':''}">${esc(i.status)}</span>${st.pendInc?.has(i.id)?' <span class="tag sand">Not sent yet</span>':''} <span class="meta">${esc(C(i.client)?.first||'')} · reported by ${esc(i.by)}</span></button>`;
 const DN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const dt=d=>new Date(d+'T00:00:00Z');const iso=x=>x.toISOString().slice(0,10);
 const addD=(d,n)=>{const x=dt(d);x.setUTCDate(x.getUTCDate()+n);return iso(x)};
@@ -174,8 +177,8 @@ function go(s){stopMedia();st.resetArm=false;st.outArm=false;st.authErr='';st.de
 function back(){stopMedia();st.stack.pop();render()}
 function tab(t){stopMedia();st.resetArm=false;st.outArm=false;st.tab=t;st.stack=[t];if(t==='f-updates')D.updSeen=Date.now();render();app.querySelector('.body')?.scrollTo(0,0)}
 function setRole(r){st.role=r;st.menu=false;if(!C(st.client))st.client=D.clients[0]?.id||'';document.querySelectorAll('[data-role]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.role===r));tab(TABS[r][0][0]);
- if(r==='family'&&famUnseen())push('New update from a carer');if(r==='carer'&&planAlerts().length)push('Care plan changed');}
-function toast(t){const e=app.querySelector('.toast');if(!e)return;e.textContent=t;e.classList.add('show');clearTimeout(st.toastT);st.toastT=setTimeout(()=>e.classList.remove('show'),2600)}
+ if(r==='family'&&famUnseen()&&!newIncidents().length)push('New update from a carer');if(r==='carer'&&planAlerts().length)push('Care plan changed');openWanted()}
+function toast(t){const e=app.querySelector('.toast');if(!e)return;e.textContent=t;e.classList.add('show');clearTimeout(st.toastT);st.toastT=setTimeout(()=>e.classList.remove('show'),Math.max(2600,t.length*65))}
 function push(t){setTimeout(()=>{const e=app.querySelector('.push');if(!e)return;e.querySelector('b').textContent=t;e.classList.add('show');setTimeout(()=>e.classList.remove('show'),3200)},350)}
 function openForm(type){st.draft={t:nowHM()};if(type==='water')st.draft.drink='Water';if(type==='seizure')st.sz=null;if(type==='end'){go('endnote');return}go('form:'+type)}
 
@@ -306,20 +309,21 @@ cnotes:()=>({t:'Shift notes',sub:CC().name,body:(D.notes.filter(n=>n.client===st
 'c-plan':()=>planRead(true),
 'c-plan-read':()=>planRead(false),
 'c-incidents':()=>{const L=D.incidents.filter(i=>i.client===st.client);return{t:'Incidents',sub:CC().name,menu:1,body:L.map(incCard).join('')||'<p class="empty">No incidents.</p>',foot:`<button class="btn red" data-act="incstart">${ic('alert')} Report incident</button>`}},
-inc:id=>{const i=D.incidents.find(x=>x.id===id),fam=st.role==='family';return{t:'Incident',sub:(C(i.client)?.name||'')+' · '+whenOf(i),body:`<div class="warn">${ic('alert')} ${esc(i.kind)} · Hurt: ${esc(i.hurt)} · ${esc(i.status)}</div>
+inc:id=>{const i=D.incidents.find(x=>x.id===id),fam=st.role==='family';if(!i)return{t:'Incident',body:'<p class="empty">This incident is no longer here.</p>'};if(fam&&!D.incSeen[id])D.incSeen[id]=Date.now();const wait=st.pendInc?.has(id);return{t:'Incident',sub:(C(i.client)?.name||'')+' · '+whenOf(i),body:`<div class="warn">${ic('alert')} ${esc(i.kind)} · Hurt: ${esc(i.hurt)} · ${esc(i.status)}</div>
  <div class="card"><h3>What happened</h3><p style="margin:0">${esc(i.what)}</p><p class="meta" style="margin:6px 0 0">Where: ${esc(i.where||'')}${i.wit&&arr(i.wit).length?' · Seen by: '+esc(arr(i.wit).join(', ')):''}</p></div>
  ${arr(i.body).length?`<div class="card"><h3>Injury</h3><p style="margin:0">${esc(arr(i.body).join(', '))}</p></div>`:''}
  <div class="card"><h3>What was done</h3><p style="margin:0">${esc(i.action)}</p></div>
- <p class="meta">Reported by ${esc(i.by)}. Family and managers were alerted at the same time.${i.closedBy?` Closed by ${esc(i.closedBy)}.`:''}</p>`,
+ ${wait?`<div class="warn">${ic('clock')}<span>Not sent yet. It sends by itself when there is signal. If it is urgent, phone the family or manager now.</span></div>`:''}
+ <p class="meta">Reported by ${esc(i.by)}.${wait?'':' Family and managers were alerted at the same time.'}${i.closedBy?` Closed by ${esc(i.closedBy)}.`:''}</p>`,
  foot:fam&&i.status==='Open'?`<button class="btn" data-act="closeinc" data-id="${id}">${ic('check')} Mark as handled</button>`:''}},
 incform:()=>{const s=st.inc.step,stp=INC[s];st.cf=stp.f;const d=st.draft;
- const body=s<5?fields(stp.f,true):`<div class="card"><p style="margin:0"><b>${esc(d.kind)}</b> · ${fmt(d.t)} · ${esc(d.where)}</p><p style="margin:6px 0 0">${esc(d.what)}</p><p class="meta" style="margin:6px 0 0">Hurt: ${esc(d.hurt)}${arr(d.body).length?' ('+esc(arr(d.body).join(', '))+')':''}<br>Done: ${esc(arr(d.act).join(', '))}${d.more?'. '+esc(d.more):''}</p></div><p class="small">Sending alerts <b>family</b> and <b>managers</b> at the same time. No review step.</p>`;
+ const body=s<5?fields(stp.f,true)+(s===2?`<button class="btn alt red" data-act="mic">${ic('mic')} Speak</button>`:''):`<div class="card"><p style="margin:0"><b>${esc(d.kind)}</b> · ${fmt(d.t)} · ${esc(d.where)}</p><p style="margin:6px 0 0">${esc(d.what)}</p><p class="meta" style="margin:6px 0 0">Hurt: ${esc(d.hurt)}${arr(d.body).length?' ('+esc(arr(d.body).join(', '))+')':''}<br>Done: ${esc(arr(d.act).join(', '))}${d.more?'. '+esc(d.more):''}</p></div><p class="small">Sending alerts <b>family</b> and <b>managers</b> at the same time. No review step.</p>`;
  return{t:'Report incident',sub:`Step ${s+1} of 6 · ${CC().name}`,body:`<div class="steps">${INC.map((_,k)=>`<span class="${k<=s?'on':''}"></span>`).join('')}</div><h3 style="margin:4px 0 0;font-size:1.15em">${stp.h}</h3>${body}<p class="small mute">Saved as you go.</p>`,
  foot:s<5?`<div class="two">${s?'<button class="btn alt red" data-act="incprev">Back</button>':''}<button class="btn red" data-act="incnext" ${ok(stp.f)?'':'disabled'}>Next</button></div>`:`<button class="btn red" data-act="incsend">${ic('alert')} Send incident</button>`}},
 /* family */
-'f-updates':()=>{const c=CC();const items=[...D.notes.filter(n=>n.client===c.id).map(n=>({d:n.day,o:n.ord||0,h:noteCard(n)})),...D.reports.filter(n=>n.client===c.id).map(n=>({d:n.day,o:n.ord||0,h:noteCard(n)})),...D.incidents.filter(i=>i.client===c.id).map(i=>({d:i.day,o:i.ord||0,h:incCard(i)}))].sort((a,b)=>b.d.localeCompare(a.d)||b.o-a.o);
+'f-updates':()=>{const c=CC();const items=[...D.notes.filter(n=>n.client===c.id).map(n=>({d:n.day,a:n.at||0,o:n.ord||0,h:noteCard(n)})),...D.reports.filter(n=>n.client===c.id).map(n=>({d:n.day,a:n.at||0,o:n.ord||0,h:noteCard(n)})),...D.incidents.filter(i=>i.client===c.id).map(i=>({d:i.day,a:i.at||0,o:i.ord||0,h:incCard(i)}))].sort((a,b)=>b.d.localeCompare(a.d)||(b.a||0)-(a.a||0)||b.o-a.o);if(famUnseen())D.updSeen=Date.now();
  const open=D.incidents.filter(i=>i.client===c.id&&i.status==='Open').length;
- return{t:`Updates for ${c.first}`,sub:open?`${open} open incident${open>1?'s':''}`:'Newest first',body:`${pickRow()}<div class="sec"><h3>${esc(c.first)}'s day so far</h3><button class="tl" data-go="c-log">Full log</button></div>${sumCard(c.id)}<div class="sec"><h3>Notes and incidents</h3></div>`+(items.map(x=>x.h).join('')||`<p class="empty">No notes yet. Carers' handovers and incidents show here.</p>`),foot:`<button class="btn alt" data-go="export">${ic('file')} Export PDF</button>`}},
+ return{t:`Updates for ${c.first}`,sub:open?`${open} open incident${open>1?'s':''}`:'Newest first',body:`${alertsNudge()}${pickRow()}<div class="sec"><h3>${esc(c.first)}'s day so far</h3><button class="tl" data-go="c-log">Full log</button></div>${sumCard(c.id)}<div class="sec"><h3>Notes and incidents</h3></div>`+(items.map(x=>x.h).join('')||`<p class="empty">No notes yet. Carers' handovers and incidents show here.</p>`),foot:`<button class="btn alt" data-go="export">${ic('file')} Export PDF</button>`}},
 note:id=>{const n=(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)),fam=st.role==='family';return{t:n.kind,sub:whenOf(n)+' · '+C(n.client).name,body:`<div class="card"><p style="margin:0 0 8px">${esc(n.text)}</p><p class="meta" style="margin:0">Mood: <b>${esc(n.mood)}</b>${n.language?` · spoke ${esc(n.language)}`:''}${n.confirmed?' · read back and confirmed':''}</p>${n.sum&&n.sum.length?`<hr style="border:0;border-top:1px solid var(--line)">${n.sum.map(x=>`<div class="meta">${esc(x)}</div>`).join('')}`:''}</div>
  ${n.checklist?`<div class="card"><h3>Checklist</h3>${CHECKLIST.map(i=>`<div class="meta"><b>${esc(i.label)}:</b> ${esc(answerText(n.checklist[i.key])||'not answered')}</div>`).join('')}</div>`:''}
  ${n.unclear?`<div class="warn">${ic('alert')}<span>Unclear: ${esc(n.unclear)}</span></div>`:''}
@@ -398,30 +402,35 @@ signin:()=>({t:'Sign in',sub:'CareNotes cloud',body:`${authErr()}
  <button class="tl" data-act="forgot">Forgot password?</button>
  <p class="hint">New here? <button class="tl" data-act="auth" data-id="signup">Create an account</button></p>`,foot:`<button class="btn" data-act="signin" ${st.busy?'disabled':''}>${st.busy?'Signing in…':'Sign in'}</button>`}),
 signup:()=>({t:'Create account',sub:'Use the email your manager invited',body:`${authErr()}
+ ${joinCode()?`<div class="card soft"><p style="margin:0">Invite code <b class="mono">${esc(showCode(joinCode()))}</b> is saved. Create your account with the email your invite was for, and you'll join straight away.</p></div>`:''}
  <div class="lbl">Your first name</div><input type="text" data-f="name" value="${esc(st.draft.name||'')}" autocomplete="given-name">
  <div class="lbl">Email</div><input type="email" data-f="email" value="${esc(st.draft.email||'')}" autocomplete="email" inputmode="email">
  <div class="lbl">Password (at least 8 characters)</div><input type="password" data-f="pw" autocomplete="new-password">
- <p class="hint">Only people your team invites can see its notes. Starting a new team? Create an account first.</p>`,foot:`<button class="btn" data-act="signup" ${st.busy?'disabled':''}>${st.busy?'Creating…':'Create account'}</button>`}),
+ <p class="hint">Only people your team invites can see its notes. Starting a new team? Create an account first.</p>
+ <p class="hint">Already have an account? <button class="tl" data-act="auth" data-id="signin">Sign in</button></p>`,foot:`<button class="btn" data-act="signup" ${st.busy?'disabled':''}>${st.busy?'Creating…':'Create account'}</button>`}),
 checkemail:()=>({t:'Check your email',sub:esc(st.draft.email||''),body:`<div class="card"><h3>One more step</h3><p style="margin:0">We sent a link to <b>${esc(st.draft.email||'your email')}</b>. Open it on this phone, then come back and sign in.</p></div><p class="hint">Can't see it? Check junk mail.</p>`,foot:`<button class="btn" data-act="auth" data-id="signin">I've opened the link</button>`}),
 team:()=>({t:'Join a team',sub:CS.user?.email||'',body:`${authErr()}
- <div class="card"><h3>Waiting for an invite?</h3><p style="margin:0 0 10px">Ask your manager to invite <b>${esc(CS.user?.email||'your email')}</b>, then tap Check again.</p><button class="btn alt" data-act="teamcheck">${ic('check')} Check again</button></div>
+ <div class="card"><h3>Have an invite?</h3><p class="meta" style="margin:0 0 6px">Your manager sends you a link and an invite code for <b>${esc(CS.user?.email||'your email')}</b>.</p>
+ <div class="lbl">Invite code</div><input type="text" data-f="jcode" value="${esc(st.draft.jcode??showCode(joinCode()))}" placeholder="8 letters and numbers" autocapitalize="characters" autocomplete="off" spellcheck="false">
+ <button class="btn" style="margin-top:12px" data-act="teamjoin" ${st.busy?'disabled':''}>${ic('check')} Join team</button></div>
  <div class="card"><h3>Starting a new team?</h3><p class="meta" style="margin:0 0 6px">You'll be its manager, and can invite carers and family.</p>
  <div class="lbl">Team name</div><input type="text" data-f="teamname" value="${esc(st.draft.teamname||'')}" placeholder="e.g. CCDAS">
  <button class="btn" style="margin-top:12px" data-act="teamnew" ${st.busy?'disabled':''}>${ic('plus')} Create team</button></div>
  <button class="tl" data-act="signout">Sign out</button>`}),
 people:()=>{const p=st.people;return{t:'People and invites',sub:CS.team?.team||'',body:`${authErr()}
  ${p?`<div class="sec"><h3>In the team</h3></div>${p.members.map(m=>`<div class="row"><span class="av">${esc((m.name||'?').slice(0,2).toUpperCase())}</span><span class="grow"><b>${esc(m.name)}</b><i>${esc(ROLE[m.role]||m.role)}</i></span>${m.user_id!==CS.user?.id?`<button class="tl red" data-act="unmember" data-id="${esc(m.user_id)}">${st.unm===m.user_id?'Tap again':'Remove'}</button>`:''}</div>`).join('')}
- ${p.invites.length?`<div class="sec"><h3>Invited, not joined yet</h3></div>${p.invites.map(i=>`<div class="row"><span class="grow"><b>${esc(i.name)}</b><i>${esc(i.email)} · ${esc(ROLE[i.role]||i.role)}</i></span><button class="tl" data-act="uninvite" data-id="${esc(i.id)}">Cancel</button></div>`).join('')}`:''}`:'<p class="hint">Loading…</p>'}
+ ${p.invites.length?`<div class="sec"><h3>Invited, not joined yet</h3></div>${p.invites.map(i=>`<div class="row"><span class="grow"><b>${esc(i.name)}</b><i>${esc(i.email)} · ${esc(ROLE[i.role]||i.role)}</i>${i.code?`<i>Code <span class="mono">${esc(showCode(i.code))}</span></i>`:''}</span>${i.code?`<button class="tl" data-act="reinvite" data-id="${esc(i.id)}">Send</button>`:''}<button class="tl" data-act="uninvite" data-id="${esc(i.id)}">Cancel</button></div>`).join('')}`:''}`:'<p class="hint">Loading…</p>'}
  <div class="card"><h3>Invite someone</h3>
  <div class="lbl">First name</div><input type="text" data-f="iname" value="${esc(st.draft.iname||'')}">
  <div class="lbl">Email</div><input type="email" data-f="iemail" value="${esc(st.draft.iemail||'')}" inputmode="email">
  <div class="lbl">Role</div>${chips('irole',['Carer','Family','Manager'])}
  <button class="btn" style="margin-top:12px" data-act="invite" ${st.busy?'disabled':''}>${ic('plus')} Add invite</button>
- <p class="hint" style="margin-top:8px">Then send them the app link. They create an account with that email and join straight away.</p></div>
+ <p class="hint" style="margin-top:8px">Then send them the invite message. Its link and code only work with that email.</p></div>
  ${st.inviteNote?`<div class="card soft"><p style="margin:0">${st.inviteNote}</p><button class="btn sm" style="margin-top:10px" data-act="shareinv">${ic('check')} Copy or share invite message</button></div>`:''}`}},
 newpw:()=>({t:'Change password',body:`${authErr()}<div class="lbl">New password (at least 8 characters)</div><input type="password" data-f="pw" autocomplete="new-password">`,foot:`<button class="btn" data-act="setpw">${ic('check')} Save password</button>`}),
 me:()=>{const fam=st.role==='family';st.draft.melang??=D.me.lang;return{t:'Me',sub:`${D.me.name||'You'} · ${ROLE[CS.team?.role]||(fam?'Family':'Carer')}${CS.team?' · '+CS.team.team:''}`,body:`
  ${cloudCard()}
+ ${alertsCard()}
  ${fam?'':`<div class="card"><h3>About you</h3>${CS.user?`<p class="hint">Signed in as <b>${esc(D.me.name)}</b></p>`:`<div class="lbl">Your first name</div><input type="text" data-f="mename" value="${esc(st.draft.mename??D.me.name)}" autocomplete="given-name">`}
  <div class="lbl">Language you speak your notes in</div>${chips('melang',LANGUAGES)}<button class="btn sm" style="margin-top:10px" data-act="mesave">${ic('check')} Save</button></div>`}
  <div class="card">
@@ -434,11 +443,57 @@ me:()=>{const fam=st.role==='family';st.draft.melang??=D.me.lang;return{t:'Me',s
  ${isAdmin()?`<button class="row" data-act="people">${ic('users')}<span class="grow"><b>People and invites</b><i>Invite carers and family</i></span>${ic('next')}</button>`:''}`:''}
  ${installCard()}
  ${sampleCard()}<p class="small mute">${CS.team?`Saved on this phone and in ${esc(CS.team.team)}'s cloud.`:'Everything is saved on this phone only.'}</p>
- <p class="small mute" style="text-align:center">CareNotes by CCDAS · version 0.6.1</p>`}},
+ <p class="small mute" style="text-align:center">CareNotes by CCDAS · version 0.8.1</p>`}},
 'f-incidents':()=>({t:'All incidents',sub:CC().name,body:D.incidents.filter(i=>i.client===st.client).map(incCard).join('')||'<p class="empty">No incidents.</p>'})
 };
 function planAlerts(cid){return D.plan.filter(p=>(!cid||p.client===cid)&&p.at&&p.by!==D.me.name&&p.at>(D.since0||0)&&p.at>(D.planSeen[p.client]||0))}
 function famUnseen(){const since=Math.max(D.updSeen||0,D.since0||0);return[...D.notes,...D.reports,...D.incidents].filter(x=>x.at&&x.at>since&&x.by!==D.me.name).length}
+/* Incident alerts. Family and managers get the same alert at the same moment: a red bar on every screen
+   until they open the incident, plus a pop-up and a buzz when it arrives. Open incidents nobody has handled count, however old. */
+function newIncidents(){return st.role==='family'?incidentsToAlert(D.incidents,{me:D.me.name,seen:D.incSeen}):[]}
+function alertBar(){const L=newIncidents();if(!L.length)return'';const i=L[0],who=C(i.client)?.first;
+ return`<button class="alertbar" data-act="openinc" data-id="${esc(i.id)}">${ic('alert')}<span><b>${L.length>1?`${L.length} new incidents`:'New incident'}: ${esc(i.kind)}${who?' · '+esc(who):''}</b><br>${esc(whenOf(i))} · from ${esc(i.by)}. Tap to read.</span></button>`}
+const alerted=new Set();
+function notifyIncidents(){const fresh=newIncidents().filter(i=>!alerted.has(i.id));if(!fresh.length)return;fresh.forEach(i=>alerted.add(i.id));const i=fresh[0];
+ push(`New incident: ${i.kind}${C(i.client)?' · '+C(i.client).first:''}`);try{navigator.vibrate?.([300,120,300,120,300])}catch{}}
+/* Incidents go to the cloud straight away, and the carer is told plainly whether they went. */
+function sendNow(id){if(!SY){toast('Saved on this phone only. Sign in so family and managers get it.');return}
+ if(!navigator.onLine){toast('No signal. Saved on this phone. It sends by itself when there is signal. If it is urgent, phone the family or manager now.');return}
+ toast('Sending to family and managers…');SY.sync().then(()=>{if(SY&&!SY.isSent(id)){refresh();toast('Not sent yet. It keeps trying by itself. If it is urgent, phone the family or manager now.')}})}
+/* The date moves on at midnight even when the app stays open. A sleepover that is still on carries on into the new day. */
+function newDay(){const t=todayLocal();if(t===TODAY)return false;if(st.day===TODAY)st.day=t;TODAY=t;rollShifts(D,TODAY);return true}
+function refresh(){const y=app.querySelector('.body')?.scrollTop;render();const b=app.querySelector('.body');if(b&&y)b.scrollTop=y;openWanted()}
+/* Lock-screen alerts (web push). Family and managers can get an alert on their phone when a carer reports
+   an incident, even when CareNotes is closed. The lock screen only says "New incident": no names or details. */
+const appUrl=()=>new URL('./',location.href).href;
+const pushState=()=>pushSupport({hasSW:'serviceWorker' in navigator,hasPush:'PushManager' in window,hasNotification:'Notification' in window,permission:globalThis.Notification?.permission,ios:isIOS(),standalone:standalone()});
+/* The service worker shows the alerts. Give up after 10 seconds if this browser won't start it (some private modes). */
+const swReady=()=>Promise.race([navigator.serviceWorker.ready,new Promise((_,no)=>setTimeout(()=>no(Object.assign(new Error('No service worker'),{name:'AbortError'})),10000))]);
+async function pushSub(){try{const reg=await navigator.serviceWorker?.getRegistration();return(await reg?.pushManager?.getSubscription())||null}catch{return null}}
+/* Is this phone getting alerts? On sign-in it also re-saves the subscription, in case the phone renewed it. */
+async function checkPush(resave){if(!CS.team||pushState()!=='ok'||Notification.permission!=='granted'){if(st.pushOn!==false){st.pushOn=false;if(st.role)refresh()}return}
+ const sub=await pushSub();const on=Boolean(sub);if(on&&resave){try{const api=await getApi();await api.savePush?.(subRow(sub,appUrl()))}catch{}}
+ if(on!==st.pushOn){st.pushOn=on;if(st.role)refresh()}}
+async function pushDrop(){const sub=await pushSub();if(sub){try{const api=await getApi();await api.dropPush?.(sub.endpoint)}catch{}await sub.unsubscribe().catch(()=>{})}st.pushOn=false}
+function pushErr(e){if(e?.status===404)return'Alerts are not switched on in the cloud yet. Try again later.';if(e?.name==='NotAllowedError')return'Alerts are blocked. Allow notifications for CareNotes in your phone settings.';
+ if(e?.name==='AbortError'||e?.name==='InvalidStateError')return'This phone could not turn on alerts. Try again in a minute.';return friendly(e)}
+/* The carer's phone asks the cloud to send the alert once the incident is in the cloud. Retried after each sync until it goes. */
+let flushing=false;
+async function flushAlerts(){if(flushing||!SY||!CS.team||!D.alertQ.length)return;flushing=true;
+ try{const api=await getApi();if(!api?.alert)return;D.alertQ=alertsDue(D.alertQ);
+  for(const q of [...D.alertQ]){if(!SY?.isSent(q.id))continue;
+   try{await api.alert(CS.team.id,q.id);D.alertQ=D.alertQ.filter(x=>x.id!==q.id)}catch(e){if(e?.status===403)D.alertQ=D.alertQ.filter(x=>x.id!==q.id);else break}}}
+ catch{}finally{flushing=false;persist()}}
+function alertsCard(){if(!isAdmin())return'';const s=pushState(),h=`<h3>${ic('bell')} Alerts on this phone</h3>`,off=st.pushBusy?'disabled':'';
+ if(s==='install')return`<div class="card">${h}<p class="meta" style="margin:0">On iPhone, alerts work once CareNotes is on your Home Screen. Tap <b>Share</b>, then <b>Add to Home Screen</b>. Open CareNotes from there and turn alerts on.</p></div>`;
+ if(s==='no')return`<div class="card">${h}<p class="meta" style="margin:0">This browser can't show alerts when CareNotes is closed. You still see them in the app.</p></div>`;
+ if(s==='blocked')return`<div class="card">${h}<p class="meta" style="margin:0">Alerts are blocked for CareNotes on this phone. Allow notifications for this site in your phone settings, then come back here.</p></div>`;
+ if(st.pushOn)return`<div class="card">${h}<p class="meta" style="margin:0 0 10px">On. You get an alert when a carer reports an incident, even when CareNotes is closed.</p><div class="dl"><button class="btn alt sm" data-act="pushtest" ${off}>${ic('bell')} Test alert</button><button class="btn alt sm" data-act="pushoff" ${off}>Turn off</button></div></div>`;
+ return`<div class="card">${h}<p class="meta" style="margin:0 0 10px">Get an alert when a carer reports an incident, even when CareNotes is closed.</p><button class="btn" data-act="pushon" ${off}>${ic('bell')} Turn on alerts</button></div>`}
+function alertsNudge(){if(!isAdmin()||st.pushOn!==false||D.pushNudge||pushState()!=='ok')return'';
+ return`<div class="card soft"><p style="margin:0 0 10px">${ic('bell')} Get an alert on this phone when a carer reports an incident, even when CareNotes is closed.</p><div class="dl"><button class="btn sm" data-act="pushon" ${st.pushBusy?'disabled':''}>Turn on alerts</button><button class="btn alt sm" data-act="pushlater">Not now</button></div></div>`}
+/* A tapped alert opens CareNotes at ...#inc=<id>. Open it as soon as the incident has arrived on this phone. */
+function openWanted(){const id=st.openWanted;if(!id||st.role!=='family'||!D.incidents.some(i=>i.id===id))return;st.openWanted=null;A.openinc(id)}
 function pickRow(){return D.clients.length>1?`<div class="fchips" role="group" aria-label="Who">${D.clients.map(c=>`<button class="chip" data-act="fpick" data-id="${esc(c.id)}" aria-pressed="${c.id===st.client}">${esc(c.first)}</button>`).join('')}</div>`:''}
 const SAMPLE_IDS=new Set(['sam','rosa','jordan']);
 function sampleCard(){if(!isAdmin()||!D.clients.some(c=>SAMPLE_IDS.has(c.id)))return'';return`<div class="card"><h3>Old sample data</h3><p class="meta" style="margin:0 0 10px">Sam, Rosa and Jordan are made-up people from the demo. Remove them and their notes from the team.</p><button class="btn alt red" data-act="unsample">${st.unArm?'Tap again to remove':'Remove sample data'}</button></div>`}
@@ -470,20 +525,20 @@ function render(){
  if(!st.role){app.innerHTML=`<div class="welcome"><div class="mark">C</div><h1>CareNotes</h1><p class="mute" style="margin:0">Shift notes, care plans and updates for the whole care team</p>
  <div class="feats"><span>Quick logs</span><span>Seizure timer</span><span>Voice reports</span><span>Family updates</span></div>
  ${cloudOn()?`<button class="btn" data-act="auth" data-id="signin">${ic('user')} Sign in</button><button class="btn alt" data-act="auth" data-id="signup">${ic('plus')} Create account</button>
- <p class="small mute">Family or manager? Create an account, then start your team. Carer? Create an account with the email you were invited with.</p>`:`<p class="warn">The cloud isn't set up for this copy of the app.</p>`}
+ <p class="small mute">Family or manager? Create an account, then start your team. Invited? Open the link in your invite message first.</p>`:`<p class="warn">The cloud isn't set up for this copy of the app.</p>`}
  ${standalone()?'':`<button class="tl" data-act="${installEvt?'install':'howinstall'}">${ic('down')} ${installEvt?'Install the app':'How to put it on your home screen'}</button>`}</div>`;persist();strip();return}
- if(!C(st.client))st.client=D.clients[0]?.id||'';
- const [k0,arg]=cur().split(':');const k=!D.clients.length&&!NOCLIENT.has(k0)?'empty':k0;const s=S[k](arg);const isTab=st.stack.length===1;
+ if(!C(st.client))st.client=D.clients[0]?.id||'';newDay();st.pendInc=new Set(SY?SY.unsent('incident'):[]);
+ const [k0,arg]=cur().split(':');const k=!D.clients.length&&!NOCLIENT.has(k0)?'empty':k0;const s=S[k](arg);const isTab=st.stack.length===1;const ab=alertBar();
  const pa=planAlerts().length,fu=famUnseen();const badge=t=>t==='c-today'&&pa?`<span class="badge tbadge">${pa}</span>`:t==='f-updates'&&fu?`<span class="badge">${fu}</span>`:'';
  const lead=!isTab?`<button class="ib" data-act="back" aria-label="Back">${ic('back')}</button>`:(st.role==='carer'?`<button class="ib" data-act="menu" aria-label="Clients and menu">${ic('menu')}</button>`:'');
  app.innerHTML=`<div class="push" role="status"><span class="logo">C</span><span><b></b><br><span class="small mute">CareNotes · now</span></span></div>
- <div class="hd">${lead}<h2>${esc(s.t)}${s.sub?`<small>${esc(s.sub)}</small>`:''}</h2>${s.right||''}</div>
+ <div class="hd">${lead}<h2>${esc(s.t)}${s.sub?`<small>${esc(s.sub)}</small>`:''}</h2>${s.right||''}</div>${ab}
  <div class="body">${s.body}</div>${s.foot?`<div class="foot">${s.foot}</div>`:''}
  ${isTab?`<nav class="tabs" aria-label="Main">${TABS[st.role].map(([t,l,i])=>`<button data-tab="${t}" ${st.tab===t?'aria-current="page"':''}>${ic(i)}${l}${badge(t)}</button>`).join('')}</nav>`:''}
  ${st.menu?drawer():''}<div class="toast" role="status"></div>`;
  const run=k==='form'&&arg==='seizure'&&st.sz&&st.sz.run;
  if(run&&!tick){tick=setInterval(updT,250)}if(!run&&tick){clearInterval(tick);tick=null}if(run)updT();
- persist();hydrate();strip();
+ persist();hydrate();strip();if(st.role==='family')notifyIncidents();
 }
 function updT(){const e=document.getElementById('szt');if(!e||!st.sz)return;const sec=Math.floor((Date.now()-st.sz.start)/1000);e.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
  const w=document.getElementById('szw');if(sec>=300&&w&&!w.dataset.on){w.dataset.on=1;w.innerHTML='<b>Over 5 minutes.</b> Follow the seizure plan and call 000 now.'}}
@@ -493,7 +548,7 @@ function drawer(){return`<div class="scrim" data-act="menu"></div><nav class="dr
 
 /* ---------- actions ---------- */
 let ord=1;
-function addLog(type,d,t){D.logs.push({c:st.client,type,t:t||nowHM(),day:TODAY,by:D.me.name,d});const sch=D.sched[st.client],dn=D.done[st.client]||(D.done[st.client]=[]);const k=sch.findIndex((s,i)=>s[2]===type&&!dn.includes(i));if(k>=0)dn.push(k)}
+function addLog(type,d,t){newDay();D.logs.push({c:st.client,type,t:t||nowHM(),day:TODAY,by:D.me.name,d});const sch=D.sched[st.client],dn=D.done[st.client]||(D.done[st.client]=[]);const k=sch.findIndex((s,i)=>s[2]===type&&!dn.includes(i));if(k>=0)dn.push(k)}
 const A={
 back,
 menu:()=>{st.menu=!st.menu;render()},
@@ -506,19 +561,20 @@ signup:async()=>{saveFields();const{name='',email='',pw=''}=st.draft;if(!name.tr
  await busy(async()=>{const api=await getApi();const r=await api.signUp({name:name.trim(),email:email.trim(),password:pw});st.draft={email:email.trim()};if(r.needsConfirm)openAuth('checkemail');else await afterSignIn(r.user)})},
 forgot:async()=>{saveFields();const email=(st.draft.email||'').trim();if(!email.includes('@')){authFail('Type your email first, then tap Forgot password.');return}
  await busy(async()=>{const api=await getApi();await api.resetPassword(email);toast('Reset link sent. Check your email.')})},
-teamcheck:()=>busy(async()=>{await afterSignIn(CS.user);if(!CS.team)authFail('No invite yet for '+CS.user.email+'.')}),
+teamjoin:async()=>{saveFields();const c=cleanCode(st.draft.jcode);if(!c){authFail('Type the invite code from your invite message.');return}setJoin(c);await busy(()=>afterSignIn(CS.user))},
 teamnew:async()=>{saveFields();const n=(st.draft.teamname||'').trim();if(!n){authFail('Give the team a name.');return}
  await busy(async()=>{const api=await getApi();await api.createTeam(n);st.draft={};await afterSignIn(CS.user)})},
 people:()=>{go('people');loadPeople()},
 invite:async()=>{saveFields();const d=st.draft,name=(d.iname||'').trim(),email=(d.iemail||'').trim().toLowerCase(),role={Carer:'carer',Family:'family',Manager:'manager'}[d.irole];
  if(!name||!email.includes('@')||!role){authFail('Add a name, an email and a role.');return}
- await busy(async()=>{const api=await getApi();await api.invite(CS.team.id,{email,name,role});st.inviteMsg=`Hi ${name}, you're invited to ${CS.team?.team||'our team'} on CareNotes. Open ${location.href.split('#')[0].split('?')[0]} and create an account with ${email}.`;st.inviteNote=`Invite added for <b>${esc(name)}</b>. Send them this link and ask them to create an account with <b>${esc(email)}</b>:<br><span class="mono">${esc(location.href.split('#')[0].split('?')[0])}</span>`;d.iname=d.iemail='';d.irole=undefined;await loadPeople()})},
+ await busy(async()=>{const api=await getApi();const code=await api.invite(CS.team.id,{email,name,role});st.inviteMsg=inviteMessage({name,team:CS.team?.team||'our team',email,link:appUrl(),code});st.inviteNote=`Invite added for <b>${esc(name)}</b>. Send them this link. They create an account with <b>${esc(email)}</b> and join straight away:<br><span class="mono">${esc(appUrl()+'#join='+cleanCode(code))}</span><br>Invite code: <b class="mono">${esc(showCode(code))}</b>`;d.iname=d.iemail='';d.irole=undefined;await loadPeople()})},
+reinvite:id=>{const i=st.people?.invites.find(x=>x.id===id);if(!i)return;st.inviteMsg=inviteMessage({name:i.name,team:CS.team?.team||'our team',email:i.email,link:appUrl(),code:i.code});A.shareinv()},
 unmember:id=>{if(st.unm!==id){st.unm=id;render();return}st.unm=null;busy(async()=>{const api=await getApi();await api.removeMember(CS.team.id,id);await loadPeople()})},
 shareinv:async()=>{const t=st.inviteMsg||'';try{if(navigator.share){await navigator.share({text:t});return}await navigator.clipboard.writeText(t);toast('Invite message copied')}catch(e){if(e?.name!=='AbortError')toast('Could not copy. Press and hold the link to copy it.')}},
 uninvite:id=>busy(async()=>{const api=await getApi();await api.cancelInvite(id);await loadPeople()}),
 syncnow:()=>{SY?.sync()},
 setpw:async()=>{saveFields();const pw=st.draft.pw||'';if(pw.length<8){authFail('Use a password of at least 8 characters.');return}await busy(async()=>{const api=await getApi();await api.setPassword(pw);st.draft={};if(RECOVERY){location.replace(location.href.split('#')[0]);return}back();toast('Password changed')})},
-signout:async()=>{if(!st.outArm){st.outArm=true;render();return}if(SY){toast('Saving your last changes…');await SY.sync();if(SY.pending()){st.outArm=false;render();toast('Some changes have not reached the cloud yet. Connect to the internet, then sign out.');return}}leaving=true;SY?.stop();SY=null;for(const k of Object.keys(CS))delete CS[k];try{const api=await getApi();await api.signOut()}catch{}
+signout:async()=>{if(!st.outArm){st.outArm=true;render();return}if(SY){toast('Saving your last changes…');await SY.sync();if(SY.pending()){st.outArm=false;render();toast('Some changes have not reached the cloud yet. Connect to the internet, then sign out.');return}}await pushDrop();leaving=true;SY?.stop();SY=null;for(const k of Object.keys(CS))delete CS[k];try{const api=await getApi();await api.signOut()}catch{}
  try{localStorage.removeItem(KEY);localStorage.removeItem('carenotes-cloud-v1');localStorage.setItem(UIKEY,JSON.stringify({fs:st.fs,dark:st.dark}));await db.clearNotes()}catch{}lastSaved='';location.reload()},
 howinstall:()=>{st.auth='howto';render()},
 install:async()=>{if(!installEvt)return;installEvt.prompt();try{await installEvt.userChoice}catch{}installEvt=null;render()},
@@ -558,13 +614,13 @@ szstop:()=>{const sec=Math.floor((Date.now()-st.sz.start)/1000);st.sz.run=false;
 szsave:()=>{saveFields();const d={dur:st.draft.dur,type:st.draft.type,seen:st.draft.seen,rescue:st.draft.rescue,after:st.draft.after,note:st.draft.note};const long=(st.draft.secs||0)>=300||d.dur==='Over 5 min';
  addLog('seizure',d,st.draft.t);const serious=long||(d.rescue&&d.rescue!=='No')||arr(d.after).includes('Injured');st.sz=null;st.draft={};back();
  if(serious){A.incstart();st.draft.kind='Seizure';render();toast('Serious seizure: please also report it')}else toast('Seizure logged')},
-startshift:()=>{const c=st.client;D.shiftType[c]=st.draft.stype||guessShift();D.shift[c]='on';D.shiftStart[c]=nowHM();if(st.draft.arrive)addLog('mood',{mood:st.draft.arrive,beh:arr(st.draft.flag)});const dn=D.done[c]||(D.done[c]=[]);if(!dn.includes(0))dn.push(0);st.draft={};st.stack=[st.tab];render();toast('Shift started. Have a good one.')},
+startshift:()=>{newDay();const c=st.client;D.shiftType[c]=st.draft.stype||guessShift();D.shift[c]='on';D.shiftStart[c]=nowHM();if(st.draft.arrive)addLog('mood',{mood:st.draft.arrive,beh:arr(st.draft.flag)});const dn=D.done[c]||(D.done[c]=[]);if(!dn.includes(0))dn.push(0);st.draft={};st.stack=[st.tab];render();toast('Shift started. Have a good one.')},
 mic:()=>{const t=app.querySelector('[data-f=text],[data-f=what]');const R=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!R){toast("Tap the mic on your phone's keyboard to speak");t?.focus();return}if(dict){dict.stop();return}
  dict=new R();dict.lang='en-AU';dict.interimResults=false;dict.onresult=e=>{const s=[...e.results].map(r=>r[0].transcript).join(' ');if(!t)return;t.value=(t.value?t.value+' ':'')+s;t.dispatchEvent(new Event('input',{bubbles:true}))};
  dict.onend=()=>{dict=null};try{dict.start();toast('Listening… tap Speak again to stop')}catch{dict=null}},
 photo:()=>{saveFields();st.draft.photos=(st.draft.photos||0)+1;render();toast('Photo added (sample)')},
-sendnote:()=>{saveFields();const d=st.draft,c=st.client;const sum=todayLogs(c).filter(l=>l.by===D.me.name).map(l=>`${fmt(l.t)} · ${F[l.type].l}: ${F[l.type].sum(l.d)}`);
+sendnote:()=>{saveFields();newDay();const d=st.draft,c=st.client;const sum=todayLogs(c).filter(l=>l.by===D.me.name).map(l=>`${fmt(l.t)} · ${F[l.type].l}: ${F[l.type].sum(l.d)}`);
  D.notes.unshift({id:rid('n'),at:Date.now(),client:c,by:D.me.name,when:nowStr(),day:TODAY,ord:ord++,kind:KIND[D.shiftType[c]||guessShift()],mood:d.mood,text:(d.text||'').trim()||`${C(c).first} had a ${d.mood.toLowerCase()} shift.`,sum,photos:d.photos||0,replies:[],thanks:false});
  D.shift[c]='done';const dn=D.done[c]||(D.done[c]=[]);const e=D.sched[c].findIndex(s=>s[2]==='end');if(e>=0&&!dn.includes(e))dn.push(e);st.draft={};st.stack=[st.tab];render();toast('Sent. Family and next carer can read it.')},
 endstart:()=>{stopMedia();st.draft={lang:D.me.lang,...prefill(st.client)};st.ho={step:0,audio:null,video:null};go('handover')},
@@ -582,7 +638,7 @@ vid:async()=>{if(video?.startedAt){clearInterval(recT);const r=video;video=null;
  try{video=new VideoRecorder();render();await video.preview(document.getElementById('cam'))}catch{video?.release();video=null;render();toast('Please allow the camera, then try again');return}},
 readback:()=>{saveFields();const s=window.speechSynthesis;if(!s){toast('Read aloud is not available on this phone');return}s.cancel();const u=new SpeechSynthesisUtterance(st.draft.text||'The English note is empty.');u.lang='en-AU';u.rate=.9;s.speak(u)},
 confirm:()=>{saveFields();st.draft.confirmed=!st.draft.confirmed;const y=app.querySelector('.body').scrollTop;render();app.querySelector('.body').scrollTop=y},
-hosend:async()=>{const d=st.draft,c=st.client,type=D.shiftType[c]||guessShift(),base=baseName(),id=rid('r');
+hosend:async()=>{newDay();const d=st.draft,c=st.client,type=D.shiftType[c]||guessShift(),base=baseName(),id=rid('r');
  try{await db.putNote({id,audioBlob:st.ho.audio,videoBlob:st.ho.video})}catch{toast('Could not save the recordings on this phone');return}
  const sum=todayLogs(c).filter(l=>l.by===D.me.name).map(l=>`${fmt(l.t)} · ${F[l.type].l}: ${F[l.type].sum(l.d)}`);const text=String(d.text).trim();
  D.reports.unshift({id,at:Date.now(),client:c,by:D.me.name,when:nowStr(),day:TODAY,kind:KIND[type]+' report',mood:d.mood,text,sum,photos:0,replies:[],thanks:false,media:true,
@@ -605,8 +661,19 @@ reset:async()=>{if(!st.resetArm){st.resetArm=true;render();return}leaving=true;t
 incstart:()=>{st.inc={step:0};st.draft={t:nowHM()};go('incform')},
 incnext:()=>{saveFields();if(!ok(INC[st.inc.step].f))return;st.inc.step++;render();app.querySelector('.body').scrollTo(0,0)},
 incprev:()=>{saveFields();st.inc.step--;render()},
-incsend:()=>{const d=st.draft;D.incidents.unshift({id:rid('i'),at:Date.now(),client:st.client,kind:d.kind,when:'Today, '+fmt(d.t),day:TODAY,ord:ord++,where:d.where,wit:d.wit,what:d.what.trim(),action:arr(d.act).join(', ')+(d.more?'. '+d.more:''),hurt:d.hurt,body:d.hurt==='No'?[]:arr(d.body),by:D.me.name,status:'Open'});
- st.draft={};st.stack.pop();render();toast('Sent. Family and managers alerted.')},
+incsend:()=>{newDay();const d=st.draft,id=rid('i');D.incidents.unshift({id,at:Date.now(),client:st.client,kind:d.kind,when:'Today, '+fmt(d.t),day:TODAY,ord:ord++,where:d.where,wit:d.wit,what:d.what.trim(),action:arr(d.act).join(', ')+(d.more?'. '+d.more:''),hurt:d.hurt,body:d.hurt==='No'?[]:arr(d.body),by:D.me.name,status:'Open'});
+ if(CS.team)D.alertQ.push({id,at:Date.now()});st.draft={};st.stack.pop();render();sendNow(id)},
+openinc:id=>{const i=D.incidents.find(x=>x.id===id);if(i&&C(i.client))st.client=i.client;go('inc:'+id)},
+pushon:async()=>{if(!CS.team){toast('Sign in first.');return}let msg='';st.pushBusy=true;refresh();
+ try{const p=await Notification.requestPermission();if(p!=='granted'){msg=p==='denied'?'Alerts are blocked. Allow notifications for CareNotes in your phone settings.':'Alerts are still off.';return}
+  const api=await getApi(),key=b64urlToBytes(await api.pushKey()),reg=await swReady();
+  let sub=await reg.pushManager.getSubscription();if(sub&&!sameKey(sub,key)){await sub.unsubscribe().catch(()=>{});sub=null}
+  sub||=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});
+  await api.savePush(subRow(sub,appUrl()));st.pushOn=true;D.pushNudge='done';msg='Alerts are on for this phone'}
+ catch(e){msg=pushErr(e)}finally{st.pushBusy=false;refresh();toast(msg)}},
+pushoff:async()=>{st.pushBusy=true;refresh();try{await pushDrop()}finally{st.pushBusy=false;refresh();toast('Alerts are off for this phone')}},
+pushtest:async()=>{let msg='';st.pushBusy=true;refresh();try{const api=await getApi();const r=await api.testAlert();msg=r?.sent?'Test alert sent. It should show in a few seconds.':'No phone to send to. Turn alerts off, then on again.'}catch(e){msg=pushErr(e)}finally{st.pushBusy=false;refresh();toast(msg)}},
+pushlater:()=>{D.pushNudge='later';refresh()},
 closeinc:id=>{const i=D.incidents.find(x=>x.id===id);i.status='Closed';i.closedBy=D.me.name;render();toast('Marked as handled')},
 thanks:id=>{(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)).thanks=true;render();toast('Thanks sent to the carer')},
 reply:id=>{saveFields();const t=(st.draft.reply||'').trim();if(!t){toast('Write a reply first');return}(D.notes.find(x=>x.id===id)||D.reports.find(x=>x.id===id)).replies.push({by:D.me.name,text:t});st.draft.reply='';render();toast('Reply sent')},
@@ -623,8 +690,8 @@ del:()=>A.reset()
 
 const KEY='carenotes-data-v2',UIKEY='carenotes-ui-v1';
 try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.v===1)Object.assign(D,s.D)}catch{}
-for(const k of ['reports','deleted','logs','notes','incidents','plan','clients'])if(!Array.isArray(D[k]))D[k]=[];for(const k of ['sched','meds','goals','done','shift','shiftStart','shiftType','planSeen'])if(!D[k]||typeof D[k]!=='object')D[k]={};
-if(D.shiftDay!==TODAY){D.shift={};D.done={};D.shiftType={};D.shiftDay=TODAY}
+for(const k of ['reports','deleted','logs','notes','incidents','plan','clients','alertQ'])if(!Array.isArray(D[k]))D[k]=[];for(const k of ['sched','meds','goals','done','shift','shiftStart','shiftType','planSeen','incSeen'])if(!D[k]||typeof D[k]!=='object')D[k]={};
+rollShifts(D,TODAY);
 /* ---------- install as an app ---------- */
 let installEvt=null;
 const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
@@ -642,16 +709,22 @@ const canEdit=()=>st.role==='family';
 const isAdmin=()=>['manager','family'].includes(CS.team?.role);
 const authErr=()=>st.authErr?`<p class="hint warnline" role="alert">${esc(st.authErr)}</p>`:'';
 function authFail(m){st.authErr=m;render()}
+// The invite code from an invite link (...#join=CODE), kept on this phone until it has been used.
+const JOINKEY='carenotes-join';
+function joinCode(){try{return cleanCode(localStorage.getItem(JOINKEY))}catch{return''}}
+function setJoin(c){try{if(c)localStorage.setItem(JOINKEY,c);else localStorage.removeItem(JOINKEY)}catch{}}
 function openAuth(id){st.authErr='';if(st.role){st.stack=[st.stack[0]||st.tab,id];render()}else{st.auth=id;render()}}
 async function busy(fn){st.busy=true;st.authErr='';render();try{await fn()}catch(e){st.authErr=friendly(e)}finally{st.busy=false;render()}}
 async function loadPeople(){try{const api=await getApi();st.people=await api.people(CS.team.id)}catch(e){st.authErr=friendly(e)}render()}
-async function afterSignIn(user){if(!user)return;CS.user=user;const api=await getApi();const teams=await api.teams();
+async function afterSignIn(user){if(!user)return;CS.user=user;const api=await getApi();const code=joinCode();const used=code?await api.join(code):0;const teams=await api.teams();
  const t=teams.find(x=>x.id===CS.team?.id)||teams[0];
- if(!t){CS.team=null;saveCloudState(CS);openAuth('team');return}
+ if(!t){CS.team=null;saveCloudState(CS);openAuth('team');if(code)authFail(`That invite code doesn't match ${user.email}. Check the code, and that you made your account with the email your invite was for.`);return}
+ if(code||used)setJoin('');
  if(CS.team?.id!==t.id||CS.userId!==user.id){CS.userId=user.id;D.since0=Date.now();CS.loaded=false;CS.since=null;CS.sent={};CS.media={}}
  CS.team=t;saveCloudState(CS);startSync();
  st.auth=null;D.me.name=t.name;setRole(t.role==='carer'?'carer':'family');toast(`Signed in to ${t.team}`)}
-function startSync(){SY?.stop();SY=createSyncer({D,cs:CS,onChange:()=>{const b=app.querySelector('.body'),y=b?.scrollTop;render();const b2=app.querySelector('.body');if(b2&&y)b2.scrollTop=y},onStatus:(text,kind)=>{st.sync={text,kind};strip();const e=app.querySelector('.syncline');if(e){e.textContent=text;e.className='syncline '+kind}}});SY.start()}
+function startSync(){SY?.stop();SY=createSyncer({D,cs:CS,onChange:refresh,onStatus:(text,kind)=>{st.sync={text,kind};strip();const e=app.querySelector('.syncline');if(e){e.textContent=text;e.className='syncline '+kind}
+ if(kind==='ok')flushAlerts();if(kind==='ok'&&st.pendInc?.size&&SY){const n=[...st.pendInc].filter(id=>SY.isSent(id)).length;if(n){refresh();toast(n>1?'Incidents sent. Family and managers alerted.':'Incident sent. Family and managers alerted.')}}}});SY.start();checkPush(true)}
 function cloudCard(){if(!cloudOn())return`<div class="card"><h3>Cloud</h3><p class="meta" style="margin:0">Not switched on yet. Everything stays on this phone.</p></div>`;
  if(!CS.user||!CS.team)return`<div class="card"><h3>Cloud</h3><p class="meta" style="margin:0 0 10px">Sign in so your notes are backed up and shared with your team.</p><button class="btn" data-act="auth" data-id="${CS.user?'team':'signin'}">${ic('user')} ${CS.user?'Join a team':'Sign in'}</button></div>`;
  const n=SY?.pending()||0;
@@ -664,7 +737,7 @@ function strip(){const t=document.querySelector('.topstrip');if(!t)return;const 
 let lastSaved='';
 function setDark(on){st.dark=on;document.documentElement.dataset.theme=on?'dark':'light';document.querySelector('[data-theme-toggle]')?.setAttribute('aria-pressed',on);persist()}
 let leaving=false;
-function persist(){if(leaving)return;try{const j=JSON.stringify({v:1,D});if(j!==lastSaved){if(lastSaved&&SY){SY.soon();if(SY.pending()>0){st.sync={text:'Saving…',kind:'busy'};strip()}}lastSaved=j}localStorage.setItem(KEY,j);localStorage.setItem(UIKEY,JSON.stringify({role:st.role,client:st.client,fs:st.fs,dark:st.dark}))}catch{}}
+function persist(){if(leaving)return;try{const j=JSON.stringify({v:1,D});if(j!==lastSaved){if(lastSaved&&SY){SY.soon();if(SY.pending()>0){st.sync=navigator.onLine?{text:'Saving…',kind:'busy'}:{text:'Offline. Saved on this phone, will send later.',kind:'wait'};strip()}}lastSaved=j}localStorage.setItem(KEY,j);localStorage.setItem(UIKEY,JSON.stringify({role:st.role,client:st.client,fs:st.fs,dark:st.dark}))}catch{}}
 document.addEventListener('click',e=>{
  if(e.target.closest('[data-theme-toggle]')){setDark(!st.dark);render();return}
  const r=e.target.closest('[data-role],[data-role-pick]');if(r){setRole(r.dataset.role||r.dataset.rolePick);return}
@@ -684,7 +757,15 @@ app.addEventListener('change',e=>{if(e.target.type==='date'){saveFields();render
 try{const u=JSON.parse(localStorage.getItem(UIKEY)||'null');if(u){st.fs=u.fs||17;st.dark=!!u.dark;app.style.setProperty('--fs',st.fs+'px');setDark(!!u.dark);if(u.client&&C(u.client))st.client=u.client;if(u.role&&CS.team){setRole(u.role)}}}catch{}
 if(!st.role)render();
 const RECOVERY=/type=recovery/.test(location.hash);
-if(cloudOn())(async()=>{try{const api=await getApi();const u=await api.session();if(u&&RECOVERY){CS.user=u;go('newpw');return}if(!u){if(CS.user){CS.user=null;CS.team=null;saveCloudState(CS)}return}CS.user=u;if(CS.team){D.me.name=CS.team.name||D.me.name;startSync();setRole(CS.team.role==='carer'?'carer':'family');api.teams().then(ts=>{const t=ts.find(x=>x.id===CS.team.id);if(t){CS.team=t;saveCloudState(CS);strip()}}).catch(()=>{})}else await afterSignIn(u)}catch{}})();
+st.openWanted=incFromLink(location.hash);if(st.openWanted)history.replaceState(null,'',location.pathname+location.search);
+// An invite link: keep its code for after sign-up. Someone not signed in goes straight to Create account.
+function joinLink(hash){const c=codeFromLink(hash);if(!c)return false;setJoin(c);st.draft.jcode=showCode(c);history.replaceState(null,'',location.pathname+location.search);
+ if(cloudOn()&&!CS.user&&!st.role){st.auth='signup';render()}else if(st.auth==='team'||st.auth==='signup')render();return true}
+joinLink(location.hash);
+navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.type==='open'){st.openWanted=incFromLink(e.data.url);openWanted()}});
+addEventListener('hashchange',()=>{if(joinLink(location.hash))return;const id=incFromLink(location.hash);if(!id)return;st.openWanted=id;history.replaceState(null,'',location.pathname+location.search);openWanted()});
+if(cloudOn())(async()=>{try{const api=await getApi();const u=await api.session();if(u&&RECOVERY){CS.user=u;go('newpw');return}if(!u){if(CS.user){CS.user=null;CS.team=null;saveCloudState(CS)}return}CS.user=u;if(CS.team&&!joinCode()){D.me.name=CS.team.name||D.me.name;startSync();setRole(CS.team.role==='carer'?'carer':'family');api.teams().then(ts=>{const t=ts.find(x=>x.id===CS.team.id);if(t){CS.team=t;saveCloudState(CS);strip()}}).catch(()=>{})}else await afterSignIn(u)}catch{}})();
 askPersistentStorage();
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||!st.role)return;if(newDay())refresh();checkPush(false)});
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('./sw.js').catch(()=>{});
 }

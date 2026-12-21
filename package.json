@@ -1,6 +1,6 @@
 {
   "name": "carenotes",
-  "version": "0.6.1",
+  "version": "0.8.1",
   "private": true,
   "description": "CareNotes by CCDAS: end-of-shift notes for disability support workers. Installable web app (PWA) that works offline.",
   "type": "module",
@@ -8,6 +8,7 @@
     "start": "python3 -m http.server 8080",
     "test": "node --test tests/*.test.js",
     "test:phone": "node tests/e2e/phone-check.mjs",
+    "test:incident": "node tests/e2e/incident-alert.mjs",
     "test:db": "tests/db/run.sh"
   },
   "engines": {

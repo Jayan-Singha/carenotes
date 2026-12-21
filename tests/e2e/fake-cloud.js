@@ -28,12 +28,18 @@
     async resetPassword() { await tick(); },
     async setPassword(password) { const s = load(); me(s).password = password; save(s); },
     async signOut() { const s = load(); s.session = null; save(s); },
+    // Like accept_invites in supabase/setup.sql: the invite's email and its code must both match.
+    async join(code) {
+      await tick(); const s = load(); const u = me(s); let n = 0;
+      const want = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      for (const i of s.invites.filter((x) => want && x.email === u.email && !x.used_at && x.code === want)) {
+        if (!s.members.some((m) => m.team_id === i.team_id && m.user_id === u.id)) s.members.push({ team_id: i.team_id, user_id: u.id, name: i.name, role: i.role });
+        i.used_at = now(); n++;
+      }
+      save(s); return n;
+    },
     async teams() {
       await tick(); const s = load(); const u = me(s);
-      for (const i of s.invites.filter((x) => x.email === u.email && !x.used_at)) {
-        s.members.push({ team_id: i.team_id, user_id: u.id, name: i.name, role: i.role }); i.used_at = now();
-      }
-      save(s);
       return s.members.filter((m) => m.user_id === u.id).map((m) => ({ id: m.team_id, team: s.teams.find((t) => t.id === m.team_id).name, name: m.name, role: m.role }));
     },
     async createTeam(name) {
@@ -44,7 +50,12 @@
       await tick(); const s = load();
       return { members: s.members.filter((m) => m.team_id === team), invites: s.invites.filter((i) => i.team_id === team && !i.used_at) };
     },
-    async invite(team, { email, name, role }) { const s = load(); s.invites.push({ id: `i${s.invites.length + 1}`, team_id: team, email, name, role }); save(s); },
+    async invite(team, { email, name, role }) {
+      const s = load();
+      if (s.invites.some((i) => i.team_id === team && i.email === email && !i.used_at)) throw new Error('duplicate key value violates unique constraint "invites_waiting_email"');
+      const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join('');
+      s.invites.push({ id: `i${s.invites.length + 1}`, team_id: team, email, name, role, code }); save(s); return code;
+    },
     async removeMember(team, user) { const s = load(); s.members = s.members.filter((m) => !(m.team_id === team && m.user_id === user)); save(s); },
     async cancelInvite(id) { const s = load(); s.invites = s.invites.filter((i) => i.id !== id); save(s); },
     async pull(team, since) {

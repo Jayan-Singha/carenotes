@@ -1,7 +1,7 @@
 // Service worker: keeps the app working with no signal (e.g. on a sleepover shift).
 // Bump VERSION when the list of files changes.
 
-const VERSION = 'carenotes-v0.6.1';
+const VERSION = 'carenotes-v0.8.1';
 const FILES = [
   './',
   './index.html',
@@ -20,6 +20,8 @@ const FILES = [
   './src/lib/checks.js',
   './src/lib/trends.js',
   './src/lib/sync.js',
+  './src/lib/alerts.js',
+  './src/lib/push.js', './src/lib/invite.js',
   './src/config.js',
   './src/cloud.js',
   './src/syncer.js',
@@ -61,4 +63,39 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
   event.respondWith(networkFirst(event.request));
+});
+
+// Lock-screen alerts (web push), e.g. "New incident". Newer Safari can show them by itself;
+// everywhere else this shows them. They never include names or health details.
+self.addEventListener('push', (event) => {
+  let msg = {};
+  try { msg = event.data ? event.data.json() : {}; } catch { msg = {}; }
+  const n = msg.notification || {};
+  const scope = self.registration.scope;
+  const url = typeof n.navigate === 'string' && n.navigate.startsWith(scope) ? n.navigate : scope;
+  event.waitUntil(self.registration.showNotification(n.title || 'CareNotes', {
+    body: n.body || 'Open CareNotes to see what is new.',
+    tag: n.tag || 'carenotes',
+    requireInteraction: Boolean(n.requireInteraction),
+    lang: n.lang || 'en-AU',
+    icon: new URL('./icons/icon-192.png', scope).href,
+    data: { url },
+  }));
+});
+
+// Tapping an alert opens CareNotes at the incident (or brings an open CareNotes to the front).
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const scope = self.registration.scope;
+  const url = event.notification.data?.url || scope;
+  event.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const win = open.find((w) => w.url.startsWith(scope));
+    if (win) {
+      await win.focus();
+      win.postMessage({ type: 'open', url });
+      return;
+    }
+    await self.clients.openWindow(url);
+  })());
 });

@@ -20,6 +20,7 @@ export function saveCloudState(s) {
  */
 export function createSyncer({ D, cs, onChange, onStatus }) {
   let running = null, again = false, timer = 0, stopLive = null, every = 0;
+  const refusedIds = new Set(); // rows the cloud said this person may not change
   cs.sent ||= {}; cs.media ||= {};
   const admin = () => ['manager', 'family'].includes(cs.team?.role);
   const save = () => saveCloudState(cs);
@@ -65,6 +66,7 @@ export function createSyncer({ D, cs, onChange, onStatus }) {
     const out = changedRows(toRows(D, { includeSetup: admin() }), cs.sent);
     if (out.length) {
       const { sent, refused } = await api.push(team, out);
+      for (const id of refused) refusedIds.add(id);
       markSent(cs.sent, out); // refused rows aren't retried forever; the next pull brings back the team's copy
       cs.since = latest(sent, cs.since);
       if (refused.length) { onStatus(`${refused.length} change${refused.length === 1 ? '' : 's'} not allowed for your role.`, 'warn'); save(); if (changed) onChange(); return; }
@@ -115,5 +117,15 @@ export function createSyncer({ D, cs, onChange, onStatus }) {
       stopLive?.(); stopLive = null;
     },
     pending() { return changedRows(toRows(D, { includeSetup: admin() }), cs.sent).length; },
+    /** Ids of one kind of item (e.g. 'incident') that haven't reached the cloud yet. */
+    unsent(kind) {
+      const rows = toRows(D).filter((r) => r.kind === kind);
+      return [...new Set([...changedRows(rows, cs.sent).map((r) => r.id), ...rows.filter((r) => refusedIds.has(r.id)).map((r) => r.id)])];
+    },
+    /** True once this item is in the cloud. */
+    isSent(id) {
+      if (refusedIds.has(id)) return false;
+      return !changedRows(toRows(D).filter((r) => r.id === id), cs.sent).length;
+    },
   };
 }

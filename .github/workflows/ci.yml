@@ -25,6 +25,8 @@ jobs:
           npm install --no-save playwright@1
           npx playwright install --with-deps chromium
       - run: npm run test:phone
+      - name: Incident alerts reach family and managers together (3 phones)
+        run: npm run test:incident
   database:
     name: Database privacy rules
     runs-on: ubuntu-latest
